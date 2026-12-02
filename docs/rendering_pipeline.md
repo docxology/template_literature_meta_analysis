@@ -8,7 +8,8 @@ disposable checkout before deriving new artifacts from the synthetic fixture.
 
 Install uv, Pandoc 3.14, its compatible pandoc-crossref 0.3.26 filter, and a TeX
 installation with XeLaTeX and BibTeX. Run the following commands from a directory
-where you can create a separate renderer checkout.
+where you can create a separate renderer checkout. Use Python 3.14 for the
+pinned renderer. Choose 3.14 or 3.15 for the standalone project environment.
 
 ```bash
 git clone https://github.com/docxology/template.git
@@ -20,7 +21,8 @@ mkdir -p projects/working
 git clone https://github.com/docxology/template_literature_meta_analysis.git \
   projects/working/template_literature_meta_analysis
 cd projects/working/template_literature_meta_analysis
-uv sync --locked --extra dev --python 3.14
+PROJECT_PYTHON=3.14 # Set to 3.15 to use that runtime.
+uv sync --locked --extra dev --python "$PROJECT_PYTHON"
 ```
 
 ## Run the offline fixture workflow
