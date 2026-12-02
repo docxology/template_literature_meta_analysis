@@ -16,6 +16,9 @@ exercises the offline analysis workflow. The tracked figure above belongs to the
 Start with the [documentation index](docs/README.md), [quickstart](docs/quickstart.md),
 or [offline rendering guide](docs/rendering_pipeline.md).
 
+Read the [web edition](https://docxology.github.io/template_literature_meta_analysis/)
+or open the [tracked PDF](output/pdf/template_literature_meta_analysis_combined.pdf).
+
 Full-text provenance has two intentionally separate surfaces: `output/data/fulltext_assessment.json`
 summarizes declared corpus availability, while `output/fulltext/fulltext_inventory.json`
 records provider/license metadata and SHA-256 checksums only for PDFs actually present
