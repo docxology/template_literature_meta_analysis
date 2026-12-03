@@ -40,7 +40,7 @@ uv run --no-sync python scripts/02_meta_analysis_pipeline.py
 uv run --no-sync python scripts/03_build_knowledge_graph.py --max-papers 0
 uv run --no-sync python scripts/04_generate_figures.py --dpi 300
 uv run --no-sync python scripts/06_fulltext_assessment.py
-uv run --no-sync python scripts/07_literature_evaluation.py
+uv run --no-sync python scripts/07_literature_evaluation.py --fixture-honesty
 uv run --no-sync python scripts/08_deep_research_dispatch.py
 uv run --no-sync python scripts/09_export_bibliography.py
 uv run --no-sync python scripts/05_inject_variables.py

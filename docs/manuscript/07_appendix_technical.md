@@ -62,9 +62,9 @@ $t_d = \ln(2) / \ln(1 + \text{CAGR})$. For this run: CAGR = {{CAGR_PCT}}\%, doub
 ## Configuration Surface
 
 A single `docs/manuscript/config.yaml` controls the search term, per-engine query and keyword
-sets, engine enable toggles, subfield taxonomy, hypotheses, full-text and embedding
-options, and paper metadata. This run drew on {{N_ENGINES}} engines, a
-{{N_SUBFIELDS}}-bucket taxonomy, and {{N_HYPOTHESES}} hypotheses.
+sets, engine enable toggles, subfield taxonomy, hypotheses, full-text options,
+and paper metadata. The configuration declares {{N_ENGINES}} retrieval engines,
+a {{N_SUBFIELDS}}-bucket taxonomy, and {{N_HYPOTHESES}} hypotheses.
 
 ## Artifacts
 
@@ -80,7 +80,7 @@ Intermediate and final outputs live under `output/` and are disposable and regen
 | `topics.json` | 02 | NMF topic-term distributions |
 | `citation_network.json` | 02 | Network metrics, PageRank, HITS, communities |
 | `citation_graph.gml` | 02 | GraphML citation graph |
-| `nanopublications.jsonl` | 03 | LLM-extracted assertions (0 in this run) |
+| `nanopublications.jsonl` | 03 | LLM-extracted assertions ({{TOTAL_ASSERTIONS}} in this run) |
 | `hypothesis_scores.json` | 03 | Per-hypothesis evidence scores |
 | `fulltext_assessment.json` | 06 | Abstract/OA/PDF coverage report |
 | `fulltext/fulltext_inventory.json` | 06 | Provider metadata, declared licenses, and local PDF SHA-256 checksums; no license is inferred from OA status |
