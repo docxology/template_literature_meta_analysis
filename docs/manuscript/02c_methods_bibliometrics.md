@@ -33,7 +33,7 @@ time, enabling identification of emerging or declining research threads.
 
 ## Topic Modeling
 
-A TF-IDF term-weighting of titles and abstracts [@salton1988term] feeds non-negative matrix
+A TF-IDF term-weighting of abstracts [@salton1988term] feeds non-negative matrix
 factorization (NMF) [@lee1999learning], implemented with scikit-learn
 [@pedregosa2011scikit]. NMF decomposes the document-term matrix $\mathbf{V} \approx \mathbf{W} \mathbf{H}$,
 where $\mathbf{W}$ is the document-topic matrix and $\mathbf{H}$ is the topic-term matrix. The

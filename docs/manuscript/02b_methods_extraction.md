@@ -25,29 +25,18 @@ cross-engine de-duplication.
 
 ## Language and Entity Extraction
 
-Titles, abstracts, and (when present) full text are tokenized and reduced to keyphrases
-and named entities by offline, dependency-light extractors — no mandatory LLM.
-Term-frequency statistics drive a TF-IDF representation over a {{NUM_VOCAB_FEATURES}}-feature
-vocabulary. The most frequent terms in the corpus are: {{TOP_VOCAB_TERMS}}. These terms
-reflect the clinical, pharmacological, and cognitive vocabulary characteristic of the
-{{SEARCH_TERM}} literature.
+The quantitative text analysis uses abstracts from the filtered records. Offline
+extractors identify keyphrases and named entities, and the term TF-IDF matrix has
+{{NUM_VOCAB_FEATURES}} columns. Vocabulary entries include {{TOP_VOCAB_TERMS}}.
+The matrix feeds NMF topic modeling, a two-component PCA of abstracts
+((Figure pca embeddings)), and Ward clustering of subfield centroids
+((Figure dendrogram)).
 
 ## Embeddings
 
-Every title, abstract, and full text is embedded into a shared vector space by a
-deterministic, offline method — TF-IDF followed by truncated SVD, i.e. latent semantic
-analysis [@deerwester1990indexing]. The embedding dimensionality is 50 components (configurable
-via `project_config.embeddings.n_components`), and the TF-IDF vocabulary is capped at
-{{NUM_VOCAB_FEATURES}} features (configurable via `project_config.embeddings.max_features`).
-The embedding is byte-stable across runs: the same input text always yields identical
-vectors, so the derived similarity matrix, nearest-neighbour lists, clusters, and
-two-dimensional projection are all reproducible.
-
-An optional transformer backend can be enabled by setting
-`project_config.embeddings.method: transformer` (requires the `embeddings` extra), which
-upgrades the embedding fidelity without changing the interface or downstream analysis.
-
-The embeddings support semantic retrieval over the corpus and feed two visualizations:
-a PCA two-dimensional projection ((Figure pca embeddings)) that maps the topical
-geography of the literature, and a hierarchical clustering dendrogram
-((Figure dendrogram)) that reveals the similarity structure of the document collection.
+For document similarity, the pipeline separately represents the same abstracts
+using TF-IDF followed by truncated SVD, also called latent semantic analysis
+[@deerwester1990indexing]. This step requests 50 components and uses fewer when the
+input matrix is too small. It normalizes the resulting vectors for cosine
+similarity and uses them for K-means clustering. The analysis script's
+`--max-features` flag caps the TF-IDF vocabulary in both paths.
