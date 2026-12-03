@@ -50,6 +50,12 @@ retains {{NUM_ENTITIES}} entity labels.
 <!-- FIGURE: entity_bar_chart.png -->
 ![Top named entities for {{SEARCH_TERM_TITLE}}. The horizontal bar chart shows the 20 most frequently extracted named entities from abstracts, revealing the dominant drugs, conditions, and concepts in the literature.](../../output/figures/entity_bar_chart.png "Named Entities"){#fig:entity_bar_chart}
 
+<!-- Flush the article's queued figures before the consecutive long tables. -->
+
+```{=latex}
+\ifdefined\FloatBarrier\FloatBarrier\fi
+```
+
 **Table 5. Top keyphrases by TF-IDF score.**
 
 {{TOP_KEYPHRASES_TABLE}}
