@@ -10,11 +10,8 @@ Source code for the literature meta-analysis exemplar.
 | `visualization/` | Headless matplotlib figures and shared style config |
 | `manuscript/` | Token computation and manuscript hydration helpers |
 
-Run the project coverage gate from the repository root:
-
-```bash
-uv run pytest tests/   --cov=src --cov-fail-under=90
-```
+Use the [testing index](../testing/README.md) for the locked coverage
+command and the verification guide for each module.
 
 ## Module guides
 
