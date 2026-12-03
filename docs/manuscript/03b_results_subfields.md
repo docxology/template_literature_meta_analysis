@@ -8,13 +8,9 @@ counts; the largest bucket is **{{TOP_SUBFIELD}}** ({{TOP_SUBFIELD_PCT}}\%).
 
 ## Per-Subfield Characterization
 
-The subfield breakdown reveals the multi-disciplinary nature of the {{SEARCH_TERM}}
-literature:
+The bundled taxonomy uses the following subfield scopes.
 
-- **Clinical Sleep** dominates at {{TOP_SUBFIELD_PCT}}\%, reflecting the drug's primary
-  indication for narcolepsy, shift-work disorder, and obstructive sleep apnea. This
-  bucket includes randomized controlled trials, meta-analyses of efficacy, and
-  long-term safety studies in sleep-disorder populations.
+- **Clinical Sleep** covers sleep disorders and related clinical studies.
 
 - **Cognition** represents studies of cognitive enhancement, working memory, attention,
   and executive function — particularly in sleep-deprived populations. This subfield
@@ -33,8 +29,5 @@ literature:
 - **Neuroscience** includes neuroimaging (fMRI, EEG), orexin/hypothalamus studies, and
   preclinical mechanistic work.
 
-Because the taxonomy is data, not code, re-targeting the template to another topic — or
-refining the buckets for the same topic — changes this section's structure and numbers
-without any change to the analysis code. The subfield assignment also feeds the temporal
-and citation analyses, allowing per-subfield growth and connectivity to be read off the
-same artifacts.
+Retarget the taxonomy in the project configuration. Subfield assignments also feed
+the temporal and citation analyses.

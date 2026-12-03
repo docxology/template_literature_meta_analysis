@@ -17,12 +17,11 @@ than either approach alone.
 
 ## Engine Coverage and Bias
 
-The committed analysis corpus is a bounded retrieval snapshot. It predates the
-deterministic per-engine retrieval report introduced by this template, so this paper
-does not attribute record counts or success/failure states to individual engines by
-reverse-engineering the merged corpus. New runs write those facts directly to
-`output/data/retrieval_report.json`; a resumed legacy snapshot is explicitly labelled
-`resume_without_prior_retrieval_report` rather than being given invented provenance.
+The tracked publication includes a bounded retrieval snapshot and its per-engine
+report in `output/data/retrieval_report.json`. New live runs write their own reports.
+A legacy snapshot resumed without a prior report is marked
+`resume_without_prior_retrieval_report`. The offline fixture workflow starts from
+bundled records and has no engine outcomes.
 
 The configured result cap bounds engine retrieval. For the input used here,
 {{CITATION_RESOLUTION_PCT}}\% of references resolve to another corpus record.
@@ -31,12 +30,10 @@ coverage and increase runtime and API load.
 
 ## Honest Defaults
 
-The small corpus under `data/fixtures/` is synthetic (reserved test DOIs and generated
-authors) and exists only for offline tests. It is not silently substituted for the
-tracked analysis corpus. A user who regenerates empirical findings must run retrieval,
-analysis, figures, and manuscript injection together and retain the resulting corpus and
-retrieval report; fixture-only runs demonstrate machinery, not findings about
-{{SEARCH_TERM}}.
+The corpus under `data/fixtures/` uses reserved test DOIs and generated authors.
+Its analysis tables and figures demonstrate the workflow. A live review requires
+its own corpus, retrieval report, and regenerated artifacts to support findings
+about {{SEARCH_TERM}}.
 
 ## Limitations and Extensions
 
@@ -50,9 +47,8 @@ Several limitations bound the interpretation of results:
   taxonomy. Ambiguous papers may be misclassified; a classifier based on embeddings or
   supervised learning could improve accuracy.
 
-- **The default embeddings are lexical** (TF-IDF/SVD). They capture term co-occurrence
-  but not semantic similarity; a transformer backend (`embeddings` extra) would improve
-  the quality of nearest-neighbour retrieval and clustering.
+- **Similarity uses lexical features** (TF-IDF/SVD). Nearest-neighbour scores and
+  clusters depend on shared terms in the analyzed abstracts.
 
 - **Hypothesis scoring depends on an external language model.** Without Ollama running,
   or precomputed assertions, scores may read *pending*. This run used

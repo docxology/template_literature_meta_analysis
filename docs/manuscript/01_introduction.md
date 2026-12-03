@@ -51,15 +51,13 @@ the field would ask:
 
 The pipeline contributes an end-to-end, domain-agnostic workflow:
 
-1. **Multiple-engine retrieval with graceful degradation.** Records are gathered from
-   {{N_ENGINES}} independent engines ({{ENGINE_LIST}}). An engine with no API key or no
-   network reports a *skipped* status; the run completes from whatever engines remain
-   plus a committed offline corpus. Each new retrieval persists per-engine outcome and
-   count provenance in `output/data/retrieval_report.json`; the merged corpus alone is
-   never used to infer which engine supplied a record.
+1. **Multiple-engine retrieval with graceful degradation.** Live retrieval can query
+   {{N_ENGINES}} configured engines ({{ENGINE_LIST}}) and records per-engine outcomes
+   and counts in `output/data/retrieval_report.json`. The offline workflow supplies
+   its corpus from the bundled synthetic fixture.
 
 2. **Record de-duplication.** Heterogeneous records are merged by a canonical identifier
-   hierarchy, keeping the most complete version of each work. Of {{CORPUS_SIZE}} retrieved
+   hierarchy, keeping the most complete version of each work. Of {{CORPUS_SIZE}} supplied
    records, {{DOI_COUNT}} carry DOIs, {{OPENALEX_ID_COUNT}} carry OpenAlex IDs, and
    {{ARXIV_ID_COUNT}} carry arXiv IDs.
 
@@ -69,8 +67,8 @@ The pipeline contributes an end-to-end, domain-agnostic workflow:
    with {{CITATION_COMMUNITIES}} communities.
 
 4. **Language, entity, and embedding analysis.** Keyphrase and entity extraction and
-   offline deterministic document embeddings over titles, abstracts, and full text. The
-   TF-IDF vocabulary of {{NUM_VOCAB_FEATURES}} features captures the lexical landscape.
+   deterministic document embeddings over abstracts. The term TF-IDF vocabulary
+   contains {{NUM_VOCAB_FEATURES}} features.
 
 5. **Optional hypothesis evidence.** An LLM-gated knowledge-graph stage scores the
    {{N_HYPOTHESES}} configured hypotheses explored against the corpus.

@@ -2,8 +2,8 @@
 
 We have presented a configurable, reproducible meta-analysis template that turns a single
 search term into a complete, evidence-bound portrait of its literature. Applied to
-**{{SEARCH_TERM_TITLE}}**, it retrieved and de-duplicated {{CORPUS_SIZE}} records across
-{{N_ENGINES}} engines ({{ENGINE_LIST}}), classified them into {{N_SUBFIELDS}} configurable
+**{{SEARCH_TERM_TITLE}}**, it started with {{CORPUS_SIZE}} supplied records,
+classified the analyzed records into {{N_SUBFIELDS}} configurable
 subfields (with **{{TOP_SUBFIELD}}** dominant at {{TOP_SUBFIELD_PCT}}\%), extracted
 {{NUM_TOPICS}} topics over a {{NUM_VOCAB_FEATURES}}-feature vocabulary, computed
 reproducible document embeddings, mapped the citation network ({{CITATION_NODES}} nodes,
@@ -19,14 +19,11 @@ The analysis answers the four research questions posed in the introduction:
    {{DOUBLING_TIME}} years. The peak year {{PEAK_YEAR}} produced {{PEAK_YEAR_PUBS}}
    publications, indicating sustained and active research interest.
 
-2. **RQ2 (Subfields)**: The {{N_SUBFIELDS}}-bucket taxonomy reveals a multi-disciplinary
-   literature dominated by clinical sleep research ({{TOP_SUBFIELD_PCT}}\%), with
-   significant representation from cognition, psychiatry, and pharmacology.
+2. **RQ2 (Subfields)**: The {{N_SUBFIELDS}}-bucket taxonomy assigns the largest
+   share of analyzed records to **{{TOP_SUBFIELD}}** ({{TOP_SUBFIELD_PCT}}\%).
 
-3. **RQ3 (Topics)**: NMF extracted {{NUM_TOPICS}} latent topics — preclinical
-   pharmacology, clinical fatigue trials, meta-analytic methods, cognitive
-   enhancement, and sleep disorders — that cross-cut the explicit subfield taxonomy
-   and reveal the thematic structure of the field.
+3. **RQ3 (Topics)**: NMF extracted {{NUM_TOPICS}} latent topics. The topic table
+   lists the highest-weighted terms for each component in the analyzed corpus.
 
 4. **RQ4 (Citations)**: The citation network of {{CITATION_NODES}} nodes and
    {{CITATION_EDGES}} edges has a resolution rate of {{CITATION_RESOLUTION_PCT}}\%,
@@ -45,9 +42,7 @@ traceable to a regenerable artifact.
 
 ## Reproducibility
 
-This manuscript was generated from a live retrieval run using {{N_ENGINES}} engines.
-Every number, table, and figure in this document is injected from a committed artifact
-(`output/data/*.json`, `output/figures/*.png`). Re-running the pipeline with the same
-configuration reproduces identical data outputs; the {{NUM_FIGURES}} figures are
-deterministic given fixed seeds, and the manuscript text is regenerated from the same
-template. No number in this document was typed by hand.
+The offline build starts from the bundled synthetic records. Live editions depend on
+the retained corpus and the corresponding retrieval report. The reported metrics,
+tables, and {{NUM_FIGURES}} figures come from the data and figure artifacts under
+`output/`.
