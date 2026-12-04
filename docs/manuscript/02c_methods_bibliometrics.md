@@ -2,9 +2,9 @@
 
 Descriptive statistics summarize the corpus along every available axis: counts by year,
 venue, and author; citation-count distributions; and author productivity. Temporal
-analysis fits the publication time series, reporting a compound annual growth rate of
+analysis summarizes annual record counts, reporting a compound annual growth rate of
 {{CAGR_PCT}}\% across {{YEAR_START}}--{{YEAR_END}} (a span of {{YEAR_SPAN}} years), with
-a mean year-over-year growth rate of {{MEAN_YOY_GROWTH_PCT}}\% and a doubling time of
+a mean year-over-year growth rate of {{MEAN_YOY_GROWTH_PCT}}\% and a doubling time at that rate of
 {{DOUBLING_TIME}} years. The peak publication year is {{PEAK_YEAR}} with
 {{PEAK_YEAR_PUBS}} records.
 
@@ -18,8 +18,9 @@ $$
 
 where $N_{\text{start}}$ is the publication count in the first year ({{YEAR_START}}) and $N_{\text{end}}$
 is the count in the last year ({{YEAR_END}}). The mean year-over-year growth rate
-$\bar{g}$ is the arithmetic mean of annual ratios. The doubling time is
-$t_d = \ln(2) / \ln(1 + \text{CAGR})$. These metrics are stored in `temporal_analysis.json`
+$\bar{g}$ is the arithmetic mean of fractional changes from one year to the next
+using only years with a positive preceding count. For positive $\bar{g}$, the
+doubling time is $t_d = \ln(2) / \ln(1 + \bar{g})$. These metrics are stored in `temporal_analysis.json`
 and injected into the manuscript at render time.
 
 ## Subfield Classification
@@ -28,8 +29,8 @@ Subfield classification assigns each record to one of {{N_SUBFIELDS}} configurab
 ({{SUBFIELD_LIST}}) by priority-aware keyword matching; the taxonomy is defined entirely
 in configuration (`project_config.subfield_keywords`). The largest bucket is
 **{{TOP_SUBFIELD}}** at {{TOP_SUBFIELD_PCT}}\% of the classified corpus. A per-subfield
-temporal breakdown (`subfield_timeline.json`) tracks how each sub-area has grown over
-time, enabling identification of emerging or declining research threads.
+temporal breakdown (`subfield_timeline.json`) reports annual record counts by
+assigned subfield.
 
 ## Topic Modeling
 

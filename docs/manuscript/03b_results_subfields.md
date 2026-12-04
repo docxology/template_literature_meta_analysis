@@ -8,13 +8,12 @@ counts; the largest bucket is **{{TOP_SUBFIELD}}** ({{TOP_SUBFIELD_PCT}}\%).
 
 ## Per-Subfield Characterization
 
-The bundled taxonomy uses the following subfield scopes.
+The following scopes describe the bundled classification keywords. The synthetic records exercise these assignments.
 
 - **Clinical Sleep** covers sleep disorders and related clinical studies.
 
-- **Cognition** represents studies of cognitive enhancement, working memory, attention,
-  and executive function — particularly in sleep-deprived populations. This subfield
-  has grown with the broader interest in neuroenhancement and "smart drugs."
+- **Cognition** covers cognitive enhancement, working memory, attention, and
+  executive function, including studies in sleep-deprived populations.
 
 - **Pharmacology** covers pharmacokinetics, mechanism of action (dopamine transporter
   inhibition, orexin system interactions), metabolism, and drug interactions.

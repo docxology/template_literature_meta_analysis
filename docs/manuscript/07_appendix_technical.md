@@ -55,9 +55,11 @@ $$
 $$
 
 where $N_{\text{start}}$ and $N_{\text{end}}$ are the publication counts in the first and
-last years of the corpus, respectively. The doubling time is
-$t_d = \ln(2) / \ln(1 + \text{CAGR})$. For this run: CAGR = {{CAGR_PCT}}\%, doubling time
-= {{DOUBLING_TIME}} years.
+last years of the corpus, respectively. The arithmetic mean $\bar{g}$ averages the
+fractional changes in annual counts with a positive preceding count. The doubling
+time is $t_d = \ln(2) / \ln(1 + \bar{g})$ when $\bar{g}$ is positive. This run yields a
+CAGR of {{CAGR_PCT}}\%, mean year-over-year growth of {{MEAN_YOY_GROWTH_PCT}}\%, and a
+doubling time of {{DOUBLING_TIME}} years at the mean rate.
 
 ## Configuration Surface
 
@@ -73,13 +75,13 @@ Intermediate and final outputs live under `output/` and are disposable and regen
 | File | Stage | Description |
 | --- | --- | --- |
 | `corpus.jsonl` | 01 | De-duplicated corpus ({{CORPUS_SIZE}} records) |
-| `temporal_analysis.json` | 02 | Year counts, CAGR, doubling time, peak year |
+| `temporal_analysis.json` | 02 | Year counts, CAGR, mean year-over-year growth, doubling time, peak year |
 | `subfield_classification.json` | 02 | Per-bucket paper counts |
 | `subfield_timeline.json` | 02 | Per-subfield annual breakdown |
 | `tfidf_data.json` | 02 | TF-IDF matrix, feature names, doc tokens |
 | `topics.json` | 02 | NMF topic-term distributions |
 | `citation_network.json` | 02 | Network metrics, PageRank, HITS, communities |
-| `citation_graph.gml` | 02 | GraphML citation graph |
+| `citation_graph.gml` | 02 | GML citation graph |
 | `nanopublications.jsonl` | 03 | LLM-extracted assertions ({{TOTAL_ASSERTIONS}} in this run) |
 | `hypothesis_scores.json` | 03 | Per-hypothesis evidence scores |
 | `fulltext_assessment.json` | 06 | Abstract/OA/PDF coverage report |
