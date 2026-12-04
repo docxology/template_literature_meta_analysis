@@ -48,7 +48,7 @@ retains {{NUM_ENTITIES}} entity labels.
 {{TOP_ENTITIES_TABLE}}
 
 <!-- FIGURE: entity_bar_chart.png -->
-![Top named entities for {{SEARCH_TERM_TITLE}}. The horizontal bar chart shows the 20 most frequently extracted named entities from abstracts, revealing the dominant drugs, conditions, and concepts in the literature.](../../output/figures/entity_bar_chart.png "Named Entities"){#fig:entity_bar_chart}
+![Top named entities for {{SEARCH_TERM_TITLE}}. The horizontal bars rank the most frequently extracted entity labels in the analyzed abstracts.](../../output/figures/entity_bar_chart.png "Named Entities"){#fig:entity_bar_chart}
 
 <!-- Flush the article's queued figures before the consecutive long tables. -->
 
