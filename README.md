@@ -1,5 +1,7 @@
 # Literature Meta-Analysis Template
 
+**Publication:** Literature Meta-Analysis Template — Daniel Ari Friedman. Archived on Zenodo: [10.5281/zenodo.20931964](https://doi.org/10.5281/zenodo.20931964) · [Cite this work](CITATION.cff)
+
 A generic, idempotent **literature meta-analysis** exemplar. Point one config key at
 a search term and get a reproducible meta-analysis of the literature: multi-engine
 retrieval with graceful degradation, record de-duplication, full-text resolution,
