@@ -10,9 +10,14 @@ from pathlib import Path
 import networkx as nx
 import pytest
 
-from visualization.figure_runner import FIGURE_CAPTIONS, generate_all_figures
+from template_literature_meta_analysis.visualization.figure_runner import (
+    FIGURE_ALT_TEXT,
+    FIGURE_CAPTIONS,
+    generate_all_figures,
+)
 
 TEMPLATE_ROOT = Path(__file__).resolve().parents[4]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _ensure_template_on_path() -> bool:
@@ -112,7 +117,23 @@ def test_generate_all_figures_minimal(tmp_path: Path) -> None:
         json.dump({"PRIMARY_EFFICACY": 0.5}, handle)
 
     args = argparse.Namespace(input_dir=str(input_dir), output_dir=str(output_dir), dpi=100)
-    paths = generate_all_figures(args)
+    manuscript = tmp_path / "manuscript"
+    manuscript.mkdir()
+    (manuscript / "config.yaml").write_text(
+        "project_config:\n  hypothesis_definitions:\n    H1:\n      id: PRIMARY_EFFICACY\n      name: Selected Project Claim\n",
+        encoding="utf-8",
+    )
+    args.project_root = tmp_path
+    from template_literature_meta_analysis.visualization import style
+
+    old_hypotheses = dict(style.HYPOTHESIS_NAMES)
+    try:
+        paths = generate_all_figures(args)
+        assert style.HYPOTHESIS_NAMES["PRIMARY_EFFICACY"] == "Selected Project Claim"
+        assert json.loads((input_dir / "hypothesis_scores.json").read_text()) == {"PRIMARY_EFFICACY": 0.5}
+    finally:
+        style.HYPOTHESIS_NAMES.clear()
+        style.HYPOTHESIS_NAMES.update(old_hypotheses)
     assert len(paths) >= 2
     assert output_dir.exists()
 
@@ -378,9 +399,29 @@ def test_generate_all_figures_writes_figure_registry(tmp_path: Path) -> None:
     first_label = next(iter(registry.values()))["label"]
     assert first_label.startswith("fig:")
     assert first_label.replace("fig:", "") + ".png" in FIGURE_CAPTIONS
-    assert all(entry["metadata"]["alt_text"].strip() for entry in registry.values())
+    assert all(record["metadata"]["alt_text"].strip() for record in registry.values())
 
     # Second run should not duplicate registry entries
     generate_all_figures(args)
     registry_again = json.loads(registry_path.read_text(encoding="utf-8"))
     assert registry_again == registry
+
+
+def test_figure_alt_text_specs_are_complete_specific_and_nonredundant() -> None:
+    assert set(FIGURE_ALT_TEXT) == set(FIGURE_CAPTIONS)
+    alt_texts = list(FIGURE_ALT_TEXT.values())
+    assert len(set(alt_texts)) == len(alt_texts)
+    assert all(len(alt_text.split()) >= 20 for alt_text in alt_texts)
+    assert all(FIGURE_ALT_TEXT[filename] != caption for filename, caption in FIGURE_CAPTIONS.items())
+
+
+def test_committed_referenced_figures_have_explicit_alt_text() -> None:
+    from infrastructure.validation.content.figure_validator import validate_figure_registry
+
+    valid, issues = validate_figure_registry(
+        PROJECT_ROOT / "output" / "figures" / "figure_registry.json",
+        PROJECT_ROOT / "manuscript",
+        require_accessibility=True,
+    )
+
+    assert valid, "\n".join(issues)

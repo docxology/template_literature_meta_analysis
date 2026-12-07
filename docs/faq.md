@@ -6,7 +6,7 @@ No. The committed fixture is synthetic and exists so the full pipeline can run o
 
 ## Where do I change the topic?
 
-Edit `docs/manuscript/config.yaml`: `project_config.search.term`, query strings, relevance keywords, subfield keywords, and hypothesis definitions.
+Edit `manuscript/config.yaml`: `project_config.search.term`, query strings, relevance keywords, subfield keywords, and hypothesis definitions.
 
 ## Why are mocks forbidden?
 
@@ -22,4 +22,4 @@ Add the value in `src/manuscript/variables/compute.py` (or the relevant extracto
 
 ## Which generated files can be committed?
 
-Only the canonical public exemplar's latest publication-evidence snapshot is tracked under `output/` (files below the 50 MB public ceiling; see [`output_conventions.md`](output_conventions.md)). Otherwise commit source, config, fixtures, tests, and docs: generated output is disposable and must be regenerated, never hand-edited.
+Only the canonical public exemplar's latest publication-evidence snapshot is tracked under `output/` (within the public file-size ceiling; see [`output_conventions.md`](output_conventions.md)). Otherwise commit source, config, fixtures, tests, and docs: generated output is disposable and must be regenerated, never hand-edited. Historical tracked output does not prove publication of the intended new version.

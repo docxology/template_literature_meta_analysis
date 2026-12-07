@@ -18,8 +18,8 @@ an unresolved placeholder is a hard error, so the rendered manuscript can contai
 orphaned or stale figures. The configuration hash and artifact inventory bind the prose
 to the exact pipeline run that produced it. The provenance chain is:
 
-1. `docs/manuscript/config.yaml` defines the search term, engines, taxonomy, and hypotheses
-2. The bundled fixture or `scripts/01_literature_search.py` supplies `corpus.jsonl`
+1. `manuscript/config.yaml` defines the search term, engines, taxonomy, and hypotheses
+2. `scripts/01_literature_search.py` retrieves records → `corpus.jsonl`
 3. `scripts/02_meta_analysis_pipeline.py` analyses the corpus → `*.json` data files
 4. `scripts/04_generate_figures.py` renders figures → `*.png` + `figure_registry.json`
 5. `scripts/05_inject_variables.py` computes variables from data files → manuscript text
@@ -40,11 +40,12 @@ principles:
   figures are standard PNG files.
 - **Interoperable**: The data model uses standard bibliographic fields (title, abstract,
   authors, DOI, year, venue); nanopublications are serialized as RDF/TriG.
-- **Reusable**: The entire pipeline is regenerable from `docs/manuscript/config.yaml`;
+- **Reusable**: The entire pipeline is regenerable from `manuscript/config.yaml`;
   re-running with the same configuration reproduces identical outputs.
 
 ## Honesty
 
-Numbers from the bundled synthetic fixture describe the fixture records. A live
-edition requires the retrieved corpus, its retrieval report, and artifacts
-regenerated from that corpus.
+The default corpus is synthetic and labelled as such; the manuscript does not present
+fixture-derived numbers as empirical findings about {{SEARCH_TERM}}. Live findings require
+a real retrieval run with regenerated artifacts — as produced in this instance, which
+retrieved {{CORPUS_SIZE}} real records from {{N_ENGINES}} live engines.

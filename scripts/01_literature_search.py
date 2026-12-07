@@ -16,8 +16,8 @@ from _bootstrap import bootstrap_project
 
 PROJECT_ROOT = bootstrap_project()
 
-from config import OUTPUT_DIR as DEFAULT_OUTPUT_DIR
-from literature.search_runner import run_literature_search
+from template_literature_meta_analysis.config import OUTPUT_DIR as DEFAULT_OUTPUT_DIR
+from template_literature_meta_analysis.literature.search_runner import run_literature_search
 
 
 def parse_args() -> argparse.Namespace:
@@ -31,7 +31,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--query",
         default=None,
-        help="Search query string (defaults to docs/manuscript/config.yaml project_config.search.query or term)",
+        help="Search query string (defaults to manuscript/config.yaml project_config.search.query or term)",
     )
     parser.add_argument("--max-results", type=int, default=1000)
     parser.add_argument("--output-dir", type=str, default=str(DEFAULT_OUTPUT_DIR))

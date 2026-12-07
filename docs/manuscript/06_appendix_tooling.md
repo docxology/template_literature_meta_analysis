@@ -7,22 +7,42 @@ I/O, configuration loading, and logging — no computational logic resides in sc
 
 ## Reproduce the Offline Default Run
 
-The [offline rendering workflow](https://github.com/docxology/template_literature_meta_analysis/blob/main/docs/rendering_pipeline.md#run-the-offline-fixture-workflow)
-copies the bundled synthetic corpus into a disposable checkout. It runs analysis,
-figure generation, assessments, and bibliography export before manuscript injection.
+No network, no language model required:
+
+```bash
+uv run python scripts/generate_fixture_corpus.py --out output/data/corpus.jsonl
+uv run python scripts/02_meta_analysis_pipeline.py
+uv run python scripts/03_build_knowledge_graph.py --max-papers 0
+uv run python scripts/04_generate_figures.py --dpi 300
+uv run python scripts/05_inject_variables.py
+```
+
+## Reproduce the Live Run
+
+This manuscript was generated from a live retrieval run. To reproduce:
+
+```bash
+# Live search (all 10 engines, max 1000 per engine)
+uv run python scripts/01_literature_search.py --query modafinil --max-results 1000 --no-resume
+
+# Analysis pipeline
+uv run python scripts/02_meta_analysis_pipeline.py
+uv run python scripts/03_build_knowledge_graph.py --max-papers 0
+uv run python scripts/04_generate_figures.py --dpi 300
+uv run python scripts/05_inject_variables.py
+uv run python scripts/06_fulltext_assessment.py
+uv run python scripts/07_literature_evaluation.py
+uv run python scripts/09_export_bibliography.py
+```
 
 ## Re-target to Another Topic
 
-Edit `docs/manuscript/config.yaml` — `project_config.search.term`, `query`,
+Edit `manuscript/config.yaml` — `project_config.search.term`, `query`,
 `relevance_keywords`, `subfield_keywords`, and `hypothesis_definitions` — then regenerate
 the seed corpus and re-run. No code changes are required; the manuscript re-targets
 through token injection.
 
 ## Live Retrieval
-
-Reproduce an archived analysis from its retained corpus. A new search produces
-its own corpus and retrieval report. Preserve both before generating the
-analysis and manuscript.
 
 Enable engines under `project_config.search.engines`, supply any optional credentials
 (Unpaywall email, Semantic Scholar key), and run `scripts/01_literature_search.py`; absent

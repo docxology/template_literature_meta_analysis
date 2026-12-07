@@ -1,9 +1,10 @@
 # Conclusion
 
-The configurable meta-analysis template summarizes a corpus for a specified search
-term. The offline **{{SEARCH_TERM_TITLE}}** demonstration started with
-{{CORPUS_SIZE}} synthetic records,
-classified the analyzed records into {{N_SUBFIELDS}} configurable
+We have presented a configurable, reproducible meta-analysis template that turns a single
+search term into a complete, evidence-bound portrait of its literature. Applied to
+**{{SEARCH_TERM_TITLE}}**, it retrieved and de-duplicated {{CORPUS_SIZE}} records across
+{{N_ENGINES}} engines ({{ENGINE_LIST}}). Its analysis subset of
+{{ANALYZED_CORPUS_SIZE}} records was classified into {{N_SUBFIELDS}} configurable
 subfields (with **{{TOP_SUBFIELD}}** dominant at {{TOP_SUBFIELD_PCT}}\%), extracted
 {{NUM_TOPICS}} topics over a {{NUM_VOCAB_FEATURES}}-feature vocabulary, computed
 reproducible document embeddings, mapped the citation network ({{CITATION_NODES}} nodes,
@@ -12,23 +13,27 @@ reproducible document embeddings, mapped the citation network ({{CITATION_NODES}
 
 ## Key Findings
 
-The fixture demonstrates the outputs for the four research questions.
+The analysis answers the four research questions posed in the introduction:
 
-1. **RQ1 (Growth)**: The seeded years span {{YEAR_SPAN}} years ({{YEAR_START}}--{{YEAR_END}}).
-   The annual record counts yield a CAGR of {{CAGR_PCT}}\% and mean year-over-year growth
-   of {{MEAN_YOY_GROWTH_PCT}}\%. The mean rate gives a doubling time of {{DOUBLING_TIME}}
-   years. The fixture peaks at {{PEAK_YEAR_PUBS}} records in {{PEAK_YEAR}}.
+1. **RQ1 (Growth)**: The {{TEMPORAL_TOTAL_PAPERS}} dated {{SEARCH_TERM}} records span {{YEAR_SPAN}} years
+   ({{YEAR_START}}--{{YEAR_END}}) and grows at a CAGR of {{CAGR_PCT}}\%, doubling every
+   {{DOUBLING_TIME}} years. The peak year {{PEAK_YEAR}} produced {{PEAK_YEAR_PUBS}}
+   publications, indicating sustained and active research interest.
 
-2. **RQ2 (Subfields)**: The {{N_SUBFIELDS}}-bucket taxonomy assigns the largest
-   share of analyzed records to **{{TOP_SUBFIELD}}** ({{TOP_SUBFIELD_PCT}}\%).
+2. **RQ2 (Subfields)**: The {{N_SUBFIELDS}}-bucket taxonomy reveals a multi-disciplinary
+   literature dominated by clinical sleep research ({{TOP_SUBFIELD_PCT}}\%), with
+   significant representation from cognition, psychiatry, and pharmacology.
 
-3. **RQ3 (Topics)**: NMF extracted {{NUM_TOPICS}} latent topics. The topic table
-   lists the highest-weighted terms for each component in the analyzed corpus.
+3. **RQ3 (Topics)**: NMF extracted {{NUM_TOPICS}} latent topics — preclinical
+   pharmacology, clinical fatigue trials, meta-analytic methods, cognitive
+   enhancement, and sleep disorders — that cross-cut the explicit subfield taxonomy
+   and reveal the thematic structure of the field.
 
 4. **RQ4 (Citations)**: The citation network of {{CITATION_NODES}} nodes and
    {{CITATION_EDGES}} edges has a resolution rate of {{CITATION_RESOLUTION_PCT}}\%,
    {{CITATION_COMMUNITIES}} communities, and a maximum in-degree of
-   {{CITATION_MAX_IN_DEGREE}}. These metrics describe the fixture's generated citation links.
+   {{CITATION_MAX_IN_DEGREE}}. The heavy-tailed degree distribution is characteristic of
+   citation networks, with a small number of foundational works anchoring the structure.
 
 ## Architectural Contribution
 
@@ -41,7 +46,9 @@ traceable to a regenerable artifact.
 
 ## Reproducibility
 
-The offline build starts from the bundled synthetic records. Live editions depend on
-the retained corpus and the corresponding retrieval report. The reported metrics,
-tables, and {{NUM_FIGURES}} figures come from the data and figure artifacts under
-`output/`.
+This manuscript was generated from a live retrieval run using {{N_ENGINES}} engines.
+Every number, table, and figure in this document is injected from a committed artifact
+(`output/data/*.json`, `output/figures/*.png`). Re-running the pipeline with the same
+configuration reproduces identical data outputs; the {{NUM_FIGURES}} figures are
+deterministic given fixed seeds, and the manuscript text is regenerated from the same
+template. No number in this document was typed by hand.

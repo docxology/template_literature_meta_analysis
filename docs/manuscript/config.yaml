@@ -9,7 +9,7 @@
 paper:
   title: "A Living Meta-Analysis of the Modafinil Literature"
   subtitle: "Multi-Engine Retrieval, De-duplication, Embeddings, and Bibliometrics for a Single Search Term"
-  version: "0.1.0"
+  version: "0.2.0"
   date: "" # Auto-generated
 
 authors:
@@ -20,6 +20,10 @@ authors:
     corresponding: true
 
 publication:
+  release_status: "unreleased"
+  intended_version: "0.2.0"
+  platform_version: "5.2.0"
+  last_published_version: "0.1.0"
   doi: "10.5281/zenodo.20931964"
   version_doi: "10.5281/zenodo.20931965"
   version_record: "https://zenodo.org/records/20931965"
@@ -83,7 +87,7 @@ testing:
 # network/LLM stages explicitly: scripts/01_literature_search.py,
 # scripts/03_build_knowledge_graph.py --max-papers 0, and the opt-in full-text
 # chain `11_fulltext_download.py` then `10_reproducibility_assessment.py` (see
-# docs/scripts.md). The latter two must remain outside this default allowlist.
+# scripts/README.md). The latter two must remain outside this default allowlist.
 analysis:
   scripts:
     - 02_meta_analysis_pipeline.py
@@ -249,29 +253,36 @@ project_config:
     # near-verbatim (non-exact) match against a paper's fulltext.
     fuzzy_quote_threshold: 0.85
 
-  # Domain hypotheses scored against the corpus. Replace these to re-target.
+  # Stable IDs bind retained evidence; display keys and names may change independently.
+  # Replace hypotheses and IDs together when re-targeting the study.
   hypothesis_definitions:
     H1:
+      id: "PRIMARY_EFFICACY"
       name: "Wakefulness Efficacy"
       description: "Modafinil reliably promotes wakefulness in sleep-disorder populations (narcolepsy, shift-work, OSA)"
       scope: "clinical"
     H2:
+      id: "OPTIMAL_PERFORMANCE"
       name: "Cognitive Enhancement"
       description: "Modafinil improves attention, working memory, and executive function, especially under sleep deprivation"
       scope: "cognitive"
     H3:
+      id: "MECHANISTIC_BASIS"
       name: "Low Abuse Liability"
       description: "Modafinil has lower abuse potential and dependence risk than classical psychostimulants"
       scope: "safety"
     H4:
+      id: "PROCESS_MODEL"
       name: "Dopaminergic Mechanism"
       description: "Modafinil acts substantially via dopamine-transporter inhibition rather than a purely novel mechanism"
       scope: "pharmacological"
     H5:
+      id: "SCALABILITY"
       name: "Off-label Psychiatric Utility"
       description: "Modafinil is a useful adjunct for fatigue and cognition in psychiatric and neurological conditions"
       scope: "applied"
     H6:
+      id: "CLINICAL_UTILITY"
       name: "Tolerability"
       description: "Modafinil is generally well tolerated, with predominantly mild, transient adverse effects"
       scope: "safety"
@@ -361,7 +372,7 @@ project_config:
         - output/data/temporal_analysis.json
         - output/data/subfield_classification.json
       outputs:
-        - docs/manuscript/00_abstract.md
+        - manuscript/00_abstract.md
       description: "Compute dynamic variables from pipeline outputs and inject them into manuscript Markdown templates"
 
   # Subfield taxonomy: keyword sets that classify each record into one bucket.

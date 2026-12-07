@@ -19,13 +19,14 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from literature.models import Paper
-from knowledge_graph.nanopublication import Assertion
-from knowledge_graph.schema import configure_hypothesis_categories
+from template_literature_meta_analysis.literature.models import Paper
+from template_literature_meta_analysis.knowledge_graph.nanopublication import Assertion
+from template_literature_meta_analysis.knowledge_graph.schema import configure_hypothesis_categories
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ STANDARD_HYPOTHESES: list[Hypothesis] = [
 HYPOTHESES: list[Hypothesis] = list(STANDARD_HYPOTHESES)
 
 
-def load_hypotheses_from_config(config_path: Path) -> list[Hypothesis]:
+def load_hypotheses_from_config(config_path: Path, *, source_bytes: bytes | None = None) -> list[Hypothesis]:
     """Load hypothesis definitions from a YAML config file.
 
     Reads the ``hypothesis_definitions`` section of the config and
@@ -115,7 +116,13 @@ def load_hypotheses_from_config(config_path: Path) -> list[Hypothesis]:
         return list(STANDARD_HYPOTHESES)
 
     try:
-        with open(config_path, "r", encoding="utf-8") as f:
+        from infrastructure.search.literature.configuration_sources import ConfigTextStream
+
+        with (
+            open(config_path, "r", encoding="utf-8")
+            if source_bytes is None
+            else ConfigTextStream(config_path, source_bytes)
+        ) as f:
             data = yaml.safe_load(f) or {}
     except (OSError, IOError) as exc:
         logger.warning("Cannot read config %s: %s", config_path, exc)
@@ -128,13 +135,14 @@ def load_hypotheses_from_config(config_path: Path) -> list[Hypothesis]:
         return list(STANDARD_HYPOTHESES)
 
     hypotheses: list[Hypothesis] = []
+    seen_ids: set[str] = set()
     for h_key, h_def in hyp_defs.items():
+        hyp_id = configured_hypothesis_id(h_key, h_def)
+        if hyp_id in seen_ids:
+            raise ValueError(f"Hypothesis {h_key}: duplicate id '{hyp_id}'")
+        seen_ids.add(hyp_id)
         name = h_def.get("name", h_key)
         description = h_def.get("description", "")
-        # Prefer an explicit project-owned ID. Legacy H1..H8 ordinal mapping
-        # remains the fallback for older configurations and fixtures.
-        explicit_id = h_def.get("id") if isinstance(h_def, dict) else None
-        hyp_id = str(explicit_id).strip() if explicit_id else _config_key_to_id(h_key, name)
         hypotheses.append(Hypothesis(hyp_id, name, description))
 
     logger.info(
@@ -145,35 +153,22 @@ def load_hypotheses_from_config(config_path: Path) -> list[Hypothesis]:
     return hypotheses
 
 
-def _config_key_to_id(key: str, name: str) -> str:
-    """Map a config key (e.g. 'H1') to a hypothesis_id.
+def configured_hypothesis_id(key: str, definition: Mapping[str, object]) -> str:
+    """Read the stable evidence ID explicitly declared by a project hypothesis.
 
-    Checks if the key matches a known STANDARD_HYPOTHESES entry by
-    ordinal position (H1→PRIMARY_EFFICACY, H2→OPTIMAL_PERFORMANCE, etc.).
-    Falls back to uppercased name with spaces replaced by underscores.
+    Configuration keys identify display rows. Evidence IDs remain independent
+    of those keys, row order, and human-readable names.
     """
-    ordinal_map = {f"H{i + 1}": h.hypothesis_id for i, h in enumerate(STANDARD_HYPOTHESES)}
-    if key in ordinal_map:
-        return ordinal_map[key]
-    # Fallback: derive from name
-    return name.upper().replace(" ", "_").replace("-", "_")
+    if not isinstance(definition, Mapping):
+        raise ValueError(f"Hypothesis {key}: must be a mapping")
+    hypothesis_id = definition.get("id")
+    if not isinstance(hypothesis_id, str) or not hypothesis_id.strip():
+        raise ValueError(f"Hypothesis {key}: id must be a non-empty string")
+    return hypothesis_id.strip()
 
 
-def config_key_to_hypothesis_id(key: str, name: str = "") -> str:
-    """Public alias of :func:`_config_key_to_id`.
-
-    Downstream consumers (e.g. the manuscript-variable layer) need the SAME
-    config-key → internal-hypothesis-id mapping the KG scorer uses, so that an
-    ``hypothesis_scores.json`` keyed by ``PRIMARY_EFFICACY`` can be looked up
-    from a manuscript that references the config key ``H1``. Without this bridge
-    the injected hypothesis-evidence table reads ``pending`` even after the
-    knowledge-graph stage has scored every hypothesis.
-    """
-    return _config_key_to_id(key, name)
-
-
-def configure_hypotheses(config_path: Optional[Path] = None) -> list[Hypothesis]:
-    """Set the module-level HYPOTHESES from config or defaults.
+def configure_hypotheses(config_path: Optional[Path] = None, *, source_bytes: bytes | None = None) -> list[Hypothesis]:
+    """Set the module-level HYPOTHESES from template_literature_meta_analysis.config or defaults.
 
     Call this before scoring to ensure the correct hypothesis set is
     active. If *config_path* is provided, hypotheses are loaded from
@@ -189,8 +184,10 @@ def configure_hypotheses(config_path: Optional[Path] = None) -> list[Hypothesis]
         The active HYPOTHESES list.
     """
     global HYPOTHESES
-    if config_path and Path(config_path).exists():
-        HYPOTHESES = load_hypotheses_from_config(Path(config_path))
+    if source_bytes is not None and config_path is None:
+        raise ValueError("admitted hypothesis bytes require their config source path")
+    if config_path and (source_bytes is not None or Path(config_path).exists()):
+        HYPOTHESES = load_hypotheses_from_config(Path(config_path), source_bytes=source_bytes)
     else:
         HYPOTHESES = list(STANDARD_HYPOTHESES)
 

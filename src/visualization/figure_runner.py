@@ -1,4 +1,4 @@
-"""Figure generation from analysis JSON artifacts."""
+"""Figure generation from template_literature_meta_analysis.analysis JSON artifacts."""
 
 from __future__ import annotations
 
@@ -14,31 +14,43 @@ import numpy as np
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-from visualization.advanced_plots import (
-    plot_cooccurrence_matrix,
+from template_literature_meta_analysis.visualization.advanced.embeddings import (
     plot_dendrogram,
     plot_pca_embeddings,
     plot_term_heatmap,
-    plot_topic_term_bars,
-    plot_word_cloud,
 )
-from visualization.citation_plots import plot_citation_network, plot_degree_distribution
-from visualization.descriptive_plots import (
+from template_literature_meta_analysis.visualization.advanced.topics import (
+    plot_cooccurrence_matrix,
+    plot_topic_term_bars,
+)
+from template_literature_meta_analysis.visualization.advanced.word_cloud import plot_word_cloud
+from template_literature_meta_analysis.visualization.citation_plots import (
+    plot_citation_network,
+    plot_degree_distribution,
+)
+from template_literature_meta_analysis.visualization.descriptive_plots import (
     plot_author_productivity,
     plot_citation_distribution,
     plot_entity_bar_chart,
     plot_similarity_heatmap,
     plot_top_venues,
 )
-from visualization.field_overview import plot_field_summary, plot_subfield_distribution
-from visualization.hypothesis_charts import (
+from template_literature_meta_analysis.visualization.field_overview import (
+    plot_field_summary,
+    plot_subfield_distribution,
+)
+from template_literature_meta_analysis.visualization.hypothesis_charts import (
     plot_assertion_summary,
     plot_assertion_type_breakdown,
     plot_evidence_timeline,
     plot_hypothesis_dashboard,
 )
-from visualization.style import VIZ_CONFIG, apply_visual_style, load_viz_labels_from_config
-from visualization.temporal_plots import plot_growth_curve, plot_subfield_timeline
+from template_literature_meta_analysis.visualization.style import (
+    VIZ_CONFIG,
+    apply_visual_style,
+    load_viz_labels_from_config,
+)
+from template_literature_meta_analysis.visualization.temporal_plots import plot_growth_curve, plot_subfield_timeline
 
 
 FIGURE_SPECS: tuple[str, ...] = (
@@ -80,29 +92,115 @@ FIGURE_CAPTIONS = {
     "entity_bar_chart.png": "Top named entities extracted from abstracts.",
 }
 
-
+# Alt text describes the visual encoding and the information available in each
+# plot.  Keep it separate from the shorter print caption: renderers and
+# accessibility audits consume this field when the image itself is unavailable.
 FIGURE_ALT_TEXT = {
-    "field_summary.png": "Horizontal bars showing counts by research subfield, with the corpus total in the title.",
-    "subfield_distribution.png": "Pie chart with one slice per subfield and a combined slice for small categories.",
-    "growth_curve.png": "Annual publication counts as bars and cumulative counts as a line over time.",
-    "subfield_timeline.png": "Stacked publication counts by year, with a series for each subfield.",
-    "citation_network.png": "Papers as nodes and citations as directed edges, with node colors identifying communities.",
-    "degree_distribution.png": "Histogram of citation network in-degrees, with lines marking the mean and median.",
-    "hypothesis_dashboard.png": "Horizontal bars for the configured hypothesis scores, with a vertical line at zero.",
-    "word_cloud.png": "Terms from the topic model sized by their weights.",
-    "topic_term_bars.png": "A panel of horizontal bars per topic, with lengths encoding term weights.",
-    "pca_embeddings.png": "Scatter plot of documents projected into two principal components and grouped by subfield.",
-    "term_heatmap.png": "Grid of terms and research subfields with color encoding the mean TF-IDF weight.",
-    "dendrogram.png": "Branching tree of subfield centroids with merge heights indicating dissimilarity.",
-    "cooccurrence_matrix.png": "Symmetric grid with color encoding how often pairs of terms appear together.",
-    "assertion_breakdown.png": "Counts of assertion types grouped by hypothesis.",
-    "assertion_summary.png": "Counts of the extracted nanopublication assertions.",
-    "evidence_timeline.png": "Time-series chart tracing the accumulated evidence score for each hypothesis.",
-    "citation_distribution.png": "Histogram of citation counts across corpus papers.",
-    "top_venues.png": "Horizontal bars ranking venues by the number of corpus papers.",
-    "author_productivity.png": "Horizontal bars ranking authors by their corpus publication count.",
-    "similarity_heatmap.png": "Horizontal bars ranking document pairs by cosine similarity.",
-    "entity_bar_chart.png": "Horizontal bars ranking named entities by occurrence in corpus text.",
+    "field_summary.png": (
+        "Horizontal bars run from zero to each configured subfield's paper count; "
+        "labels at the bar ends give both the count and its percentage of the "
+        "current corpus, while the title reports the corpus total."
+    ),
+    "subfield_distribution.png": (
+        "Donut chart partitions the current corpus by configured subfield. Each "
+        "slice is labelled with its percentage, the centre reports total N, and "
+        "subfields below two percent are pooled into an Other slice."
+    ),
+    "growth_curve.png": (
+        "Dual-axis time series with annual publication counts as bars, a dashed "
+        "moving-average line, and cumulative publications as a marked line. "
+        "Annotations identify the peak year, median year, total N, span, and CAGR."
+    ),
+    "subfield_timeline.png": (
+        "Stacked area chart of publication counts by year. Coloured bands identify "
+        "configured subfields, and their combined height at each year gives the "
+        "annual corpus total; an inset reports total N across all bands."
+    ),
+    "citation_network.png": (
+        "Directed spring-layout citation graph in which arrows represent citation "
+        "links, node area increases with in-degree, and node colour denotes detected "
+        "community when available. The five highest-in-degree papers are labelled."
+    ),
+    "degree_distribution.png": (
+        "Histogram of paper in-degree in the directed citation graph, with the "
+        "horizontal axis giving citations received and the vertical axis giving the "
+        "number of papers; logarithmic axes are used when the degree range is large."
+    ),
+    "hypothesis_dashboard.png": (
+        "Horizontal evidence-score bars for the configured hypotheses on a scale "
+        "from minus one to plus one. Orange bars extend left for contradictory "
+        "evidence, green bars extend right for supportive evidence, and zero is marked."
+    ),
+    "evidence_timeline.png": (
+        "One marked line per configured hypothesis traces cumulative evidence score "
+        "by publication year on a minus-one-to-plus-one scale. A dashed zero line and "
+        "a shaded near-neutral band distinguish support from contradiction."
+    ),
+    "word_cloud.png": (
+        "Term cloud derived from topic-term weights: more heavily weighted corpus "
+        "terms appear in larger type, with a fixed layout seed and a cividis colour "
+        "scale; word position and colour do not encode additional quantities."
+    ),
+    "topic_term_bars.png": (
+        "Grid of horizontal bar charts, one panel per NMF topic. Each panel lists up "
+        "to ten leading terms on the vertical axis, and bar length represents that "
+        "term's weight in the topic."
+    ),
+    "pca_embeddings.png": (
+        "Scatter plot projecting document TF-IDF vectors onto the first two principal "
+        "components. Points are coloured by configured subfield, axes state explained "
+        "variance, and arrows label the strongest well-separated term loadings."
+    ),
+    "term_heatmap.png": (
+        "Heatmap with configured subfields as rows and the twenty terms with greatest "
+        "between-subfield variance as columns. Cell colour from pale yellow to dark red "
+        "encodes the subfield's mean TF-IDF weight for each term."
+    ),
+    "dendrogram.png": (
+        "Ward-linkage dendrogram clustering configured subfields by their mean TF-IDF "
+        "vectors. Leaves name subfields, branch height gives Ward distance, and an inset "
+        "reports the cophenetic correlation of the hierarchy."
+    ),
+    "cooccurrence_matrix.png": (
+        "Symmetric square matrix for the thirty most frequent document-level terms. "
+        "Rows and columns list the same terms; increasingly dark blue cells indicate "
+        "larger normalized within-document co-occurrence, with a zero diagonal."
+    ),
+    "assertion_breakdown.png": (
+        "Stacked horizontal bars compare extracted assertions for each hypothesis. "
+        "Green, orange, and blue segments encode supportive, contradictory, and neutral "
+        "counts, and each bar-end label gives total assertions and support percentage."
+    ),
+    "assertion_summary.png": (
+        "Two-panel assertion summary: a pie chart on the left partitions all extracted "
+        "assertions into supportive, contradictory, and neutral types, while horizontal "
+        "bars on the right compare total assertion counts across hypotheses."
+    ),
+    "citation_distribution.png": (
+        "Vertical bars show how many retained papers fall in each citation-count bucket; "
+        "bar-top labels give bucket counts, and the title reports the corpus size, total "
+        "citations, and Gini concentration coefficient."
+    ),
+    "top_venues.png": (
+        "Descending horizontal bars rank up to fifteen publication venues by the number "
+        "of retained corpus papers. Venue names appear on the vertical axis and bar "
+        "length measures the paper count represented in the current evidence snapshot."
+    ),
+    "author_productivity.png": (
+        "Descending horizontal bars rank up to twenty authors by their number of retained "
+        "corpus publications. Author names appear on the vertical axis and bar length "
+        "encodes publication count after the pipeline's record deduplication."
+    ),
+    "similarity_heatmap.png": (
+        "Ranked horizontal bars compare up to "
+        "fifteen document pairs. Each label identifies a pair of paper IDs and bar length "
+        "gives cosine similarity on a fixed zero-to-one axis."
+    ),
+    "entity_bar_chart.png": (
+        "Descending horizontal bars rank up to twenty named entities extracted from "
+        "abstracts. Entity labels appear on the vertical axis and bar length represents "
+        "the number of extracted occurrences in the current corpus."
+    ),
 }
 
 
@@ -118,7 +216,8 @@ def _load_json(path: Path, logger: logging.Logger) -> Any:
 def generate_all_figures(args: argparse.Namespace) -> list[str]:
     """Generate figures from JSON inputs; return list of output paths."""
     logger = logging.getLogger("generate_figures")
-    load_viz_labels_from_config(Path(__file__).resolve().parents[2])
+    project_root = Path(getattr(args, "project_root", None) or Path(__file__).resolve().parents[2])
+    load_viz_labels_from_config(project_root)
     matplotlib.rcParams["savefig.dpi"] = args.dpi
     VIZ_CONFIG["dpi"] = args.dpi
     apply_visual_style()
@@ -289,22 +388,26 @@ def _register_figures(generated_paths: list[str], output_dir: Path, logger: logg
         return
 
     registry_file = output_dir / "figure_registry.json"
-    figure_manager = FigureManager(str(registry_file))
-    for path_str in generated_paths:
-        path = Path(path_str)
-        filename = path.name
-        caption = FIGURE_CAPTIONS.get(
-            filename,
-            f"Figure showing {filename.replace('.png', '').replace('_', ' ')}.",
-        )
-        label = f"fig:{path.stem}"
-        alt_text = FIGURE_ALT_TEXT.get(filename, caption)
-        existing = figure_manager.get_figure(label)
-        if existing is None or existing.metadata.get("alt_text") != alt_text:
+    build_file = output_dir / ".figure_registry.build.json"
+    build_file.unlink(missing_ok=True)
+    try:
+        figure_manager = FigureManager(str(build_file))
+        for path_str in generated_paths:
+            path = Path(path_str)
+            filename = path.name
+            try:
+                caption = FIGURE_CAPTIONS[filename]
+                alt_text = FIGURE_ALT_TEXT[filename]
+            except KeyError as exc:
+                raise ValueError(f"Missing caption or alt-text specification for generated figure: {filename}") from exc
+            label = f"fig:{path.stem}"
             figure_manager.register_figure(
                 filename=filename,
                 caption=caption,
                 label=label,
                 generated_by="04_generate_figures.py",
-                metadata={**(existing.metadata if existing else {}), "alt_text": alt_text},
+                metadata={"alt_text": alt_text},
             )
+        build_file.replace(registry_file)
+    finally:
+        build_file.unlink(missing_ok=True)
