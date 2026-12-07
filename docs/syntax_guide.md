@@ -4,7 +4,7 @@ Syntax conventions for manuscript and project documentation in `template_literat
 
 ## Links
 
-Use descriptive Markdown links. Prefer repository-root paths in commands and prose, for example `src/literature/models.py`.
+Use descriptive Markdown links. Prefer repository-root paths in commands and prose, for example `projects/templates/template_literature_meta_analysis/src/literature/models.py`.
 
 ## Citations And Cross-References
 
@@ -24,7 +24,7 @@ Common token families:
 
 | Family | Source |
 | --- | --- |
-| `SEARCH_TERM*`, `ENGINE_LIST`, `N_ENGINES` | `docs/manuscript/config.yaml` |
+| `SEARCH_TERM*`, `ENGINE_LIST`, `N_ENGINES` | `manuscript/config.yaml` |
 | `CORPUS_SIZE*`, year/growth fields | `output/data/corpus.jsonl`, `temporal_analysis.json` |
 | `SUBFIELD_TABLE` / `SUBFIELD_LIST` / `N_SUBFIELDS` | `subfield_classification.json` + config |
 | `HYPOTHESIS_*`, `H*_SCORE` | config + `hypothesis_scores.json` |
@@ -33,7 +33,7 @@ Common token families:
 Detect unresolved tokens before rendering:
 
 ```bash
-rg "\{\{" output/manuscript
+rg "\{\{" projects/templates/template_literature_meta_analysis/output/manuscript
 ```
 
 ## Figures
@@ -63,5 +63,5 @@ Use Pandoc table captions below the table:
 Always include a language tag:
 
 ```bash
-uv run pytest tests/ -q
+uv run pytest projects/templates/template_literature_meta_analysis/tests/ -q
 ```

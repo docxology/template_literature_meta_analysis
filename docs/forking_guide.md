@@ -1,23 +1,59 @@
 # Forking & Re-targeting Guide — `template_literature_meta_analysis`
 
-Start with a fork of this repository and use the [renderer setup](rendering_pipeline.md#set-up-the-renderer-and-project)
-to clone it into `projects/working/<project-name>`. Run project scripts inside
-that checkout. Pass `--project working/<project-name>` to the shared renderer
-from its root.
+> How to point this template at **your own topic** — a new search term, a new
+> keyword/query set, a new subfield taxonomy, and new hypotheses — and get a
+> complete, reproducible literature review out the other end. The whole template
+> is **config-driven**: in the common case you edit one YAML file and re-run.
+> The bundled instance is `modafinil`; this guide shows how to make it yours.
 
-Edit the topic, query, filters, taxonomy, and hypotheses in
-[`docs/manuscript/config.yaml`](manuscript/config.yaml). Review the manuscript prose,
-references, and release metadata for the new topic. Update the root citation
-sidecars and package metadata when preparing a new publication.
+## The one idea to internalize
 
-For offline verification, generate a topic-appropriate synthetic fixture with
-`scripts/generate_fixture_corpus.py --term <your_term>`, then use the
-[offline sequence](rendering_pipeline.md#run-the-offline-fixture-workflow) with
-that fixture in place of the bundled one. For new live evidence, run
-`uv run --no-sync python scripts/01_literature_search.py --clear-corpus --no-resume`
-in a disposable checkout, then run the downstream analysis and manuscript stages.
+**Every domain-specific fact in the paper is injected from
+[`manuscript/config.yaml`](../manuscript/config.yaml) and the pipeline's own
+outputs.** The manuscript prose contains **no hard-coded topic terms** — it is
+written entirely in `{{TOKENS}}` (`{{SEARCH_TERM_TITLE}}`, `{{CORPUS_SIZE}}`,
+`{{SUBFIELD_TABLE}}`, `{{HYPOTHESIS_TABLE}}`, …). Re-targeting the config
+re-targets the entire paper; you should not need to touch a single `manuscript/*.md`
+body file to change topics. (Verified: the only place "modafinil" appears in
+`manuscript/` is the authoring `README.md`.)
 
-## The single control surface: `docs/manuscript/config.yaml`
+## TL;DR
+
+```bash
+# 0. From the repo root, install deps once
+uv sync
+
+# 1. Clean-copy the exemplar to your new project name (local-only fork)
+uv run python scripts/audit/copy_exemplar.py \
+  --source templates/template_literature_meta_analysis \
+  --dest projects/working/my_review \
+  --new-name my_review
+
+# 2. Edit ONE file: projects/working/my_review/manuscript/config.yaml
+#    → project_config.search.{term,query,arxiv_queries,relevance_keywords}
+#    → project_config.subfield_keywords  (your taxonomy)
+#    → project_config.hypothesis_definitions  (your hypotheses)
+
+# 3. Run the pipeline (from inside the project dir)
+cd projects/working/my_review
+uv run python scripts/01_literature_search.py --clear-corpus --no-resume
+uv run python scripts/02_meta_analysis_pipeline.py
+uv run python scripts/04_generate_figures.py
+uv run python scripts/05_inject_variables.py     # fails loudly on any unresolved token
+
+# 4. Render the PDF (from the repo root)
+cd -
+uv run python scripts/pipeline/stage_03_render.py --project working/my_review
+```
+
+**⚠️ Confidentiality invariant.** The repo `.gitignore` tracks **only** the public
+canonical exemplars under `projects/templates/` (see
+[`../../../docs/_generated/active_projects.md`](../../../../docs/_generated/active_projects.md)).
+Your fork under `projects/working/my_review/` is local-only and won't be pushed
+even with `git add -f` — `scripts/audit/check_tracked_all.py` blocks it in
+`pre-push-quick`. See the [repository confidentiality rules](https://github.com/docxology/template/blob/main/AGENTS.md#confidentiality-invariant-this-is-a-public-repo).
+
+## The single control surface: `manuscript/config.yaml`
 
 Everything you need to re-target lives under `project_config:`. The blocks, in
 the order you'll touch them:
@@ -99,19 +135,14 @@ that reads `pending` until stage 03 runs.
 
 | Stage | Script | Reads | Writes | Notes |
 |---|---|---|---|---|
-| 1 | `01_literature_search.py` | config | `output/data/corpus.jsonl` | 10-engine dispatch + cross-engine de-dup; `--clear-corpus --no-resume` for a fresh run |
+| 1 | `01_literature_search.py` | config | `output/data/corpus.jsonl` | Ten-engine capability registry in [`ENGINE_SPECS`](../src/literature/engine_dispatch.py): arXiv, Semantic Scholar, OpenAlex, Crossref, PubMed, SovietRxiv, ChinaRxiv, Europe PMC, bioRxiv, medRxiv; enabled engines are config-owned. Cross-engine de-dup; `--clear-corpus --no-resume` for a fresh run. |
 | 2 | `02_meta_analysis_pipeline.py` | corpus | subfield/temporal/tfidf/topics/citation JSON + `citation_graph.gml` | deterministic (seeded) |
 | 3 | `03_build_knowledge_graph.py` | corpus | nanopublications (JSONL + RDF/TriG), hypothesis scores | **optional** — needs Ollama; `--max-papers N` to sample |
-| 4 | `04_generate_figures.py` | stage-2/3 JSON | up to 21 PNGs in `output/figures/` | KG-dependent figures skip gracefully if 03 didn't run |
+| 4 | `04_generate_figures.py` | stage-2/3 JSON | Up to 21 registered PNGs in `output/figures/`; current filenames/captions come from [`FIGURE_CAPTIONS`](../src/visualization/figure_runner.py) | The actual output subset depends on available analysis/KG artifacts; KG-dependent figures skip explicitly if 03 did not run. |
 | 5 | `05_inject_variables.py` | config + all outputs | `output/manuscript/*.md` | injects `{{TOKENS}}`; **raises on any unresolved token** |
 | 6 | `06_fulltext_assessment.py` | corpus | full-text assessment | optional |
 
-The opt-in stages `07_literature_evaluation.py`, `08_deep_research_dispatch.py`,
-`09_export_bibliography.py`, and the full-text chain `11_fulltext_download.py` →
-`10_reproducibility_assessment.py` have distinct inputs and output contracts; see
-[script inventory](scripts.md).
-
-De-duplication is by `canonical_id` with priority **normalized-DOI > PMID > arXiv > S2 >
+De-duplication is by `canonical_id` with priority **normalized-DOI > arXiv > S2 >
 OpenAlex > title-digest**; DOIs are case/prefix-folded so the same paper from two
 engines merges.
 
@@ -128,7 +159,7 @@ engines merges.
 
 ## Token discipline (why stage 5 fails loudly)
 
-`05_inject_variables.py` replaces `{{TOKEN}}` in every `docs/manuscript/*.md` (except
+`05_inject_variables.py` replaces `{{TOKEN}}` in every `manuscript/*.md` (except
 the authoring docs `README.md`/`AGENTS.md`/`SYNTAX.md`, and the lenient
 `02e_methods_viz_injection.md` which documents the token system). If a body file
 references a token that `compute_variables` doesn't produce, injection **raises a
@@ -140,9 +171,16 @@ references a token that `compute_variables` doesn't produce, injection **raises 
 
 ## Verify your fork
 
-Run the [native coverage gate](quickstart.md) and the [render and validation
-stages](rendering_pipeline.md#render-and-validate). Review the generated manuscript
-and the analysis reports together before publishing a live run.
+```bash
+# tests (90% project gate, zero mocks)
+uv run pytest projects/working/my_review/tests/ --cov=projects/working/my_review/src --cov-fail-under=90 -q
+
+# no unresolved tokens leaked into the rendered manuscript
+grep -ro '{{[A-Z_0-9]*}}' projects/working/my_review/output/manuscript/ ; echo "exit=$? (1 = none found = good)"
+
+# drift checker (global template integrity)
+uv run python scripts/audit/check_template_drift.py
+```
 
 ## Common friction points (and fixes)
 
@@ -151,7 +189,7 @@ and the analysis reports together before publishing a live run.
 | Corpus is tiny / empty | `relevance_keywords` too narrow, or `query` too restrictive | Broaden keywords/query; inspect `output/data/corpus.jsonl`; remember the filter is case-insensitive substring |
 | `Semantic Scholar: 0 papers` | S2 rate-limits (HTTP 429) without an API key | Expected; the run continues on the other engines. Set an S2 key for reliability |
 | `RuntimeError: Unresolved variables in <file>` | A `{{TOKEN}}` isn't produced by `compute_variables` | Add it there, or remove the token from the manuscript |
-| `{{TOKEN}}` literal in PDF | Stage 5 not re-run after a docs/manuscript/config edit | Re-run `05_inject_variables.py` |
+| `{{TOKEN}}` literal in PDF | Stage 5 not re-run after a manuscript/config edit | Re-run `05_inject_variables.py` |
 | Hypothesis scores all read `pending` | Stage 03 (KG) hasn't run, or no Ollama | Run `03_build_knowledge_graph.py` (needs Ollama); scores then populate |
 | `mmdc could not find Chrome` at PDF stage | Mermaid blocks need `chrome-headless-shell` | `npx --yes puppeteer browsers install chrome-headless-shell` |
 | Stale `*.egg-info/` after rename | editable install under old name | `rm -rf src/*.egg-info/` (already git-ignored) |
@@ -159,9 +197,9 @@ and the analysis reports together before publishing a live run.
 ## Sibling exemplars
 
 If your work isn't a literature review, fork a closer sibling instead:
-[`template_code_project`](https://github.com/docxology/template_code_project) (code-centric, algorithm + analysis),
-[`template_prose_project`](https://github.com/docxology/template_prose_project) (prose review, no algorithm),
-or [`template_textbook`](https://github.com/docxology/template_textbook) (book-length manuscript).
+[`template_code_project`](../../template_code_project) (code-centric, algorithm + analysis),
+[`template_prose_project`](../../template_prose_project) (prose review, no algorithm),
+or [`template_textbook`](../../template_textbook) (book-length manuscript).
 
 ## See also
 

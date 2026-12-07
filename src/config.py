@@ -50,14 +50,7 @@ FIGURES_DIR = OUTPUT_DIR / "figures"
 
 # Key artifact paths
 CORPUS_PATH = DATA_DIR / "corpus.jsonl"
-def resolve_manuscript_dir(project_root: Path) -> Path:
-    """Use the maintained source tree, with support for older project layouts."""
-    canonical = project_root / "docs" / "manuscript"
-    legacy = project_root / "manuscript"
-    return canonical if canonical.is_dir() or not legacy.is_dir() else legacy
-
-
-MANUSCRIPT_DIR = resolve_manuscript_dir(PROJECT_ROOT)
+MANUSCRIPT_DIR = PROJECT_ROOT / "manuscript"
 
 # ---------------------------------------------------------------------------
 # Analysis defaults (02_meta_analysis_pipeline.py)
@@ -102,7 +95,7 @@ DEFAULT_RELEVANCE_KEYWORDS: list[str] = []
 DEFAULT_DPI = 300
 
 # ---------------------------------------------------------------------------
-# Visualization styling (imported from visualization.style)
+# Visualization styling (imported from template_literature_meta_analysis.visualization.style)
 # ---------------------------------------------------------------------------
 # Figure size in inches
 FIGURE_SIZE = (12, 7)
@@ -122,7 +115,6 @@ __all__ = [
     "FIGURES_DIR",
     "CORPUS_PATH",
     "MANUSCRIPT_DIR",
-    "resolve_manuscript_dir",
     # Analysis defaults
     "DEFAULT_N_TOPICS",
     "DEFAULT_MAX_FEATURES",

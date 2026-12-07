@@ -1,7 +1,9 @@
 """Pytest configuration for template_literature_meta_analysis tests."""
 
+import importlib.util
 import os
 import sys
+import sysconfig
 import tempfile
 from pathlib import Path
 
@@ -10,12 +12,64 @@ import pytest
 # Force headless backend for matplotlib in tests
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-# Use the same Template checkout discovery as the project scripts.
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-from _bootstrap import bootstrap_project
+# Select the actual environment-provided SDK before registering own source.
+# Pytest may prepend this checkout's tests/root to its import paths. Those own
+# paths are not SDK providers, and a guessed ancestor is not a dependency.
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+SRC = os.path.join(ROOT, "src")
+_own_root = Path(ROOT).resolve()
+_runtime_paths = sysconfig.get_paths()
+_runtime_sites = {Path(_runtime_paths[key]).resolve(strict=True) for key in ("purelib", "platlib")}
+_original_import_paths = sys.path[:]
+try:
+    sys.path[:] = [
+        entry
+        for entry in sys.path
+        if Path(entry or os.getcwd()).resolve() in _runtime_sites
+        or not Path(entry or os.getcwd()).resolve().is_relative_to(_own_root)
+    ]
+    _sdk_spec = importlib.util.find_spec("infrastructure")
+    if _sdk_spec is None or _sdk_spec.origin is None:
+        raise ImportError("the declared research-project-template dependency is unavailable")
+    _sdk_origin = Path(_sdk_spec.origin).resolve(strict=True)
+    if _sdk_origin.is_relative_to(_own_root) and not any(
+        _sdk_origin.is_relative_to(site_root) for site_root in _runtime_sites
+    ):
+        raise ImportError("own project source cannot provide the platform SDK")
+    import infrastructure  # noqa: E402
+finally:
+    sys.path[:] = _original_import_paths
 
-bootstrap_project(include_infrastructure=True)
+if infrastructure.__file__ is None or Path(infrastructure.__file__).resolve(strict=True) != _sdk_origin:
+    raise ImportError("the selected platform SDK changed during project startup")
+
+import tomllib  # noqa: E402
+
+_platform_version = tomllib.loads((Path(ROOT) / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["template"][
+    "platform_version"
+]
+if infrastructure.__version__ != _platform_version:
+    raise ImportError(f"this project requires platform {_platform_version}; selected {infrastructure.__version__}")
+
+# Register the canonical own source namespace after binding the SDK package.
+
+_package_spec = importlib.util.spec_from_file_location(
+    "template_literature_meta_analysis", Path(SRC) / "__init__.py", submodule_search_locations=[SRC]
+)
+assert _package_spec is not None and _package_spec.loader is not None
+_package = importlib.util.module_from_spec(_package_spec)
+sys.modules["template_literature_meta_analysis"] = _package
+_package_spec.loader.exec_module(_package)
+
+# The repo root's tests/ package (tests/__init__.py) shadows any namespace
+# merge with this exemplar's tests/ tree, so ``from tests.knowledge_graph...``
+# imports cannot resolve now that the exemplar tests shim is deleted. Register
+# the shared LLM-extraction fixtures module directly instead.
+_FIXTURES_PATH = os.path.join(ROOT, "tests", "knowledge_graph", "llm_extraction_fixtures.py")
+_fixtures_spec = importlib.util.spec_from_file_location("llm_extraction_fixtures", _FIXTURES_PATH)
+_llm_extraction_fixtures = importlib.util.module_from_spec(_fixtures_spec)
+sys.modules["llm_extraction_fixtures"] = _llm_extraction_fixtures
+_fixtures_spec.loader.exec_module(_llm_extraction_fixtures)
 
 
 # --- Required dependency verification ---
@@ -23,7 +77,9 @@ bootstrap_project(include_infrastructure=True)
 # for the full test suite to run. Fail fast with a clear message if missing.
 REQUIRED_DEPENDENCIES = [
     ("rdflib", "rdflib>=7.0.0"),
-    ("wordcloud", "wordcloud>=1.9.0"),
+    # Marker-aware: the exemplar declares wordcloud only below 3.15 because no
+    # cp315 distribution exists, so this frame must not require it there.
+    *([("wordcloud", "wordcloud>=1.9.0")] if sys.version_info < (3, 15) else []),
     ("sklearn", "scikit-learn>=1.3.0"),  # imported as sklearn
 ]
 missing_required = []
@@ -36,7 +92,8 @@ for module_name, pkg_spec in REQUIRED_DEPENDENCIES:
 if missing_required:
     raise ImportError(
         f"Required dependencies not installed for the full test suite: {', '.join(missing_required)}. "
-        "Run: uv sync --extra dev (in the project directory)."
+        "Install the project's dev extra in its prepared environment (STANDALONE.md), "
+        "or use the monorepo Stage-01 project-only gate."
     )
 # --- End required dependency check ---
 
@@ -51,13 +108,13 @@ def _reset_configurable_globals() -> None:
     around every test keeps unit tests isolated and order-independent.
     """
     try:
-        from analysis.subfield_registry import configure_subfields
+        from template_literature_meta_analysis.analysis.subfield_registry import configure_subfields
 
         configure_subfields(None)
     except Exception as exc:  # pragma: no cover - defensive
         del exc
     try:
-        from knowledge_graph.hypothesis import configure_hypotheses
+        from template_literature_meta_analysis.knowledge_graph.hypothesis import configure_hypotheses
 
         configure_hypotheses(None)
     except Exception as exc:  # pragma: no cover - defensive
@@ -75,12 +132,14 @@ def _isolate_configurable_globals():
 @pytest.fixture
 def sample_papers():
     """Return a list of sample Paper objects for testing."""
-    from literature.models import Paper
+    from template_literature_meta_analysis.literature.models import Paper
 
     return [
         Paper(
             title="Active Inference: A Process Theory",
-            abstract="This paper presents active inference as a unified brain theory based on the free energy principle.",
+            abstract=(
+                "This paper presents active inference as a unified brain theory based on the free energy principle."
+            ),
             year=2017,
             doi="10.1162/NECO_a_00912",
             arxiv_id="1709.02341",
@@ -89,7 +148,9 @@ def sample_papers():
         ),
         Paper(
             title="Deep Active Inference Agents Using Monte-Carlo Methods",
-            abstract="We present deep active inference agents that scale to complex environments using neural networks.",
+            abstract=(
+                "We present deep active inference agents that scale to complex environments using neural networks."
+            ),
             year=2020,
             doi="10.5555/deep_aif_2020",
             citation_count=120,
@@ -109,7 +170,7 @@ def sample_papers():
 @pytest.fixture
 def sample_assertions():
     """Return a list of sample Assertion objects for testing."""
-    from knowledge_graph.nanopublication import Assertion
+    from template_literature_meta_analysis.knowledge_graph.nanopublication import Assertion
 
     return [
         Assertion(
@@ -155,7 +216,7 @@ def sample_corpus_path(sample_papers, tmp_output_dir):
 
     Returns the path to the created corpus.jsonl file.
     """
-    from literature.corpus import Corpus
+    from template_literature_meta_analysis.literature.corpus import Corpus
 
     corpus = Corpus()
     for paper in sample_papers:

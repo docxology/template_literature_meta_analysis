@@ -6,13 +6,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from config import resolve_manuscript_dir
-from manuscript.variables._logging import logger
+from template_literature_meta_analysis.manuscript.variables._logging import logger
 
 
 def load_config(project_root: Path) -> dict[str, Any]:
     """Load config from a file."""
-    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
+    config_path = project_root / "manuscript" / "config.yaml"
     if not config_path.exists():
         logger.warning("config.yaml not found at %s; domain tokens use fallbacks", config_path)
         return {}
@@ -72,7 +71,7 @@ def count_total_references(corpus_path: Path) -> int:
                 continue
             try:
                 paper = json.loads(line)
-                refs = paper.get("references", paper.get("referenced_works", []))
+                refs = paper.get("references", [])
                 if isinstance(refs, list):
                     total += len(refs)
             except json.JSONDecodeError:

@@ -8,7 +8,7 @@ no computational logic resides in scripts.
 
 ## Pipeline Stages
 
-1. **Live retrieval** (`01_literature_search.py`) — dispatch the configured query across
+1. **Retrieval** (`01_literature_search.py`) — dispatch the configured query across
    {{N_ENGINES}} engines ({{ENGINE_LIST}}), merge, and de-duplicate into `corpus.jsonl`.
    Each engine is an isolated adapter exposing a uniform `search(query) -> list[Paper]`
    interface; engines that are keyless need no credentials, while Semantic Scholar uses
@@ -40,16 +40,17 @@ no computational logic resides in scripts.
 
 ## Reproducibility Model
 
-The offline workflow starts from a committed synthetic corpus and uses fixed seeds
-for NMF, SVD, and graph layouts. A live run starts with a search and records the
-engine outcomes in its retrieval report. This manuscript summarizes the supplied
-corpus of {{CORPUS_SIZE}} records. The filtered records produce the analysis tables
-and the citation graph with {{CITATION_NODES}} nodes. The search term, query, keyword
-set, subfield taxonomy, and hypotheses come from `docs/manuscript/config.yaml`.
+The system runs **offline and deterministically** by default: a committed synthetic
+seed corpus drives every stage with fixed seeds (seed = 42 for NMF, SVD, and graph
+layouts), so re-running produces byte-identical outputs. A live run with engines
+enabled and credentials supplied replaces the seed corpus with real records — as in
+this instance, which retrieved {{CORPUS_SIZE}} live records. The template is
+domain-agnostic: the search term, query, keyword set, subfield taxonomy, and hypotheses
+all come from `manuscript/config.yaml`.
 
 ## Configuration Surface
 
-A single `docs/manuscript/config.yaml` controls:
+A single `manuscript/config.yaml` controls:
 
 - **Search parameters**: term, query string, per-engine queries, relevance keywords,
   start year, max results, resume/clear behaviour
@@ -59,6 +60,7 @@ A single `docs/manuscript/config.yaml` controls:
 - **SovietRxiv/ChinaRxiv settings**: optional `api_email` for the polite pool, `source`
   filter (`russiarxiv` or `chinaxiv`)
 - **Full-text download**: opt-in Unpaywall resolution with `unpaywall_email`
+- **Embeddings**: method (`tfidf_svd` or `transformer`), dimensionality, max features
 - **Knowledge graph**: checkpoint interval, LLM model, base URL, temperature, max tokens
 - **Hypothesis definitions**: {{N_HYPOTHESES}} named hypotheses with scope labels
 - **Subfield taxonomy**: {{N_SUBFIELDS}} buckets, each with a keyword list

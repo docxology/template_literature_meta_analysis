@@ -16,9 +16,10 @@ share one unified date-window + cursor API; unlike the other engines it is not a
 free-text search endpoint, so the adapter walks the date window page by page and
 keeps only records whose title and abstract match every query term client-side.
 Optional full-text resolution queries Unpaywall
-[@piwowar2018state] for open-access locations. The retrieval report records skipped
-or failed engines, and the run continues with the available responses and any
-resumed corpus.
+[@piwowar2018state] for open-access locations. **Multiple dispatch degrades gracefully**:
+an engine that is disabled in the configuration, lacks a required key, or cannot reach
+the network returns a *skipped* status, and the run completes from the remaining engines
+plus the committed offline corpus.
 
 ## Engine Details
 
@@ -43,8 +44,8 @@ function body.
 Every new search writes `output/data/retrieval_report.json`, a timestamp-free report
 that records each attempted, skipped, or failed source with fetched, new-record, and
 duplicate counts. A zero-result response is therefore distinguishable from a disabled
-adapter or an HTTP failure. The tracked publication includes its retrieval report.
-The offline workflow starts from the bundled synthetic records.
+adapter or an HTTP failure. The committed corpus predates that report contract, so this
+paper intentionally does not reconstruct source-specific counts from the merged corpus.
 
 ## Canonical Identifier Hierarchy
 
@@ -55,8 +56,10 @@ the version with the most complete metadata (a count of non-None optional fields
 DOI is normalized: case-folded, resolver-prefix stripped, so the same paper returned by
 two engines under case/format-variant DOIs merges. For this run, {{DOI_COUNT}} records
 carry DOIs, {{OPENALEX_ID_COUNT}} carry OpenAlex IDs, and {{ARXIV_ID_COUNT}} carry arXiv
-IDs. The supplied corpus contains {{CORPUS_SIZE}} records. The analysis covers
-{{YEAR_START}}--{{YEAR_END}} after loading and filtering that input.
+IDs. The retained de-duplicated retrieval corpus holds $N = {{CORPUS_SIZE}}$ records.
+The separate analysis subset contains {{ANALYZED_CORPUS_SIZE}} records, of which
+{{TEMPORAL_TOTAL_PAPERS}} have publication years in the observed
+{{YEAR_START}}--{{YEAR_END}} analysis window.
 
 ## Relevance Filtering
 

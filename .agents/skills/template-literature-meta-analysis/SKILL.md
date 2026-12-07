@@ -9,8 +9,8 @@ tags: [exemplar, literature, meta-analysis, bibliometrics]
 
 # template-literature-meta-analysis
 
-Project-scoped skill for this exemplar — the repository root of this standalone mirror
-(monorepo path: ``). Load this when working inside the project.
+Project-scoped skill for the in-repo exemplar at
+`projects/templates/template_literature_meta_analysis/`. Load this when working inside the project.
 
 ## When to Use
 
@@ -22,15 +22,28 @@ Project-scoped skill for this exemplar — the repository root of this standalon
 
 ## Quick Reference
 
-From the project root, install the [locked project dependencies](../../../docs/quickstart.md)
-and run the coverage gate.
-
 ```bash
-uv run --no-sync pytest tests/ --cov=src --cov-fail-under=90
+# From the repository root
+# Canonical fresh-clone gate: provisions the project's isolated dependencies.
+uv run python scripts/pipeline/stage_01_test.py --project templates/template_literature_meta_analysis --project-only
+uv run python scripts/pipeline/stage_02_analysis.py --project templates/template_literature_meta_analysis
+uv run python scripts/pipeline/stage_03_render.py --project templates/template_literature_meta_analysis
+uv run python scripts/pipeline/stage_04_validate.py --project templates/template_literature_meta_analysis
+uv run python scripts/pipeline/stage_05_copy.py --project templates/template_literature_meta_analysis
 ```
 
-Use the [offline workflow](../../../docs/rendering_pipeline.md) for generation,
-hydration, rendering, and validation.
+For an independent source checkout, first prepare its own environment with the
+actual platform wheel matching this project's declared SDK pin and this project's `dev` extra as described in
+[`STANDALONE.md`](../../../STANDALONE.md). These candidates are unreleased;
+do not assume they are available from a package index. Run from the standalone
+checkout's root:
+
+```bash
+python -IB -m pytest tests/ --cov=src --cov-fail-under=90
+```
+
+The standalone command uses its own `pyproject.toml`; it requires no Root-stage
+script. The Stage-01 command above provisions dependencies for monorepo work.
 
 ## Pitfalls
 
@@ -38,16 +51,25 @@ hydration, rendering, and validation.
   `infrastructure/`, not in `scripts/`.
 - **No mocks.** All tests must use real data, real files, and real
   computation.
-- **Use the locked project test command from the standalone project root.** A direct root
-  `pytest` invocation does not provision this exemplar's scientific
-  dependencies.
+- **Select the documented command for the checkout.** Use Stage 01 from the
+  monorepo root, or the configured pytest command from the prepared standalone
+  environment. Both require this exemplar's declared scientific dependencies.
 - **Outputs are disposable.** Never hand-edit `output/` — regenerate from
   source and config.
-- **Run from the repo root.** Commands assume the standalone project root
-  as working directory unless the child `AGENTS.md` states otherwise.
+- **Use the correct working directory.** Stage commands run from the monorepo
+  root; standalone pytest runs from the exemplar root.
+
+## Optional gap-filler search (Monid)
+
+Use MCP connectors and configured retrieval keys first. For uncovered endpoints,
+Monid (`infrastructure/search/monid/`) is infrastructure-only — pricing table:
+[`PRICING.md`](../../../../../infrastructure/search/monid/PRICING.md). Offline
+`deep_research` replay (`scripts/08_deep_research_dispatch.py`) remains the
+exemplar's default long-form synthesis path.
 
 ## Cross-refs
 
 - Project contract: [`AGENTS.md`](../../../AGENTS.md)
 - README: [`README.md`](../../../README.md)
-- [Maintenance backlog](../../../docs/backlog.md)
+- TODO: [`TODO.md`](../../../TODO.md)
+- Exemplar roster: [`projects/AGENTS.md`](../../../../../AGENTS.md)

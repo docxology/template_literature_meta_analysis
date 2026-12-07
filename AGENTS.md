@@ -1,12 +1,12 @@
 # AGENTS.md - template_literature_meta_analysis
 
-Public literature meta-analysis exemplar for systematic/scoping reviews, bibliometrics, corpus NLP, optional knowledge-graph extraction, and manuscript variable injection. The bundled offline fixture targets `modafinil`, but the project is designed to be retargeted from `docs/manuscript/config.yaml` without changing source code.
+Public literature meta-analysis exemplar for systematic/scoping reviews, bibliometrics, corpus NLP, optional knowledge-graph extraction, and manuscript variable injection. The bundled offline fixture targets `modafinil`, but the project is designed to be retargeted from `manuscript/config.yaml` without changing source code.
 
 ## Ground Truth
 
 | Surface | Source of truth |
 | --- | --- |
-| Search term, engines, keywords, hypotheses, subfields | `docs/manuscript/config.yaml` under `project_config` |
+| Search term, engines, keywords, hypotheses, subfields | `manuscript/config.yaml` under `project_config` |
 | Offline corpus fixture | `data/fixtures/modafinil_corpus.jsonl` |
 | Retrieval/de-duplication | `src/literature/` |
 | Bibliometrics, text analytics, embeddings, topics | `src/analysis/` |
@@ -19,41 +19,81 @@ Public literature meta-analysis exemplar for systematic/scoping reviews, bibliom
 
 Generated `output/` files are regenerable; this canonical public exemplar tracks
 its current evidence snapshot. Never hand-edit `output/manuscript/`,
-`output/data/`, or `output/figures/`; edit `docs/manuscript/`, `src/`, `scripts/`,
+`output/data/`, or `output/figures/`; edit `manuscript/`, `src/`, `scripts/`,
 or config and regenerate.
 
 ## Where To Look
 
 | Task | Start here | Notes |
 | --- | --- | --- |
-| Retarget the review topic | `docs/manuscript/config.yaml` | Change `project_config.search.term`, query blocks, relevance keywords, subfields, and hypotheses together. |
+| Retarget the review topic | `manuscript/config.yaml` | Change `project_config.search.term`, query blocks, relevance keywords, subfields, and hypotheses together. |
 | Retrieval engines | `src/literature/AGENTS.md` | Clients degrade to `skipped` without network/keys; tests use `pytest-httpserver`. |
 | Bibliometric or NLP metrics | `src/analysis/AGENTS.md` | Pure functions plus runner helpers; keep I/O in scripts or runner boundaries. |
 | Knowledge graph / LLM extraction | `src/knowledge_graph/AGENTS.md` | Optional, resumable, and network/local-LLM gated. |
 | Reproducibility scoring | `src/reproducibility/AGENTS.md` | Opt-in; script 11 produces validated full text before script 10 consumes it. |
 | Figures | `src/visualization/AGENTS.md` | Headless matplotlib, colorblind palette, CLI DPI propagation. |
-| Manuscript tokens | `src/manuscript/AGENTS.md` and `docs/manuscript/AGENTS.md` | Variables come from generated JSON outputs and config. |
+| Manuscript tokens | `src/manuscript/AGENTS.md` and `manuscript/AGENTS.md` | Variables come from generated JSON outputs and config. |
 | Project scripts | `scripts/AGENTS.md` | Thin orchestrators for roles 01-11; dependency order is explicit, not numeric. |
 | Tests | `tests/AGENTS.md` | Real data, temp files, local HTTP servers, no mocks. |
 | Human docs | `docs/README.md` | Project-local architecture, testing, style, and output docs. |
 
 ## Regeneration Order
 
-Follow the [offline generation sequence](docs/rendering_pipeline.md#run-the-offline-fixture-workflow)
-from a disposable project checkout. Script 01 performs live retrieval and
-writes the merged corpus and retrieval report. A legacy resume without a
-retrieval report carries an explicit marker for unavailable per-engine counts.
+For the deterministic offline path from the template repository root:
+
+```bash
+# Prepare the locked own environment first; see README/STANDALONE and the shared run surface.
+PROJECT=projects/templates/template_literature_meta_analysis
+PYTHON="$PWD/$PROJECT/.venv/bin/python"
+"$PYTHON" "$PROJECT/scripts/generate_fixture_corpus.py" --out "$PROJECT/output/data/corpus.jsonl"
+"$PYTHON" "$PROJECT/scripts/02_meta_analysis_pipeline.py"
+"$PYTHON" "$PROJECT/scripts/03_build_knowledge_graph.py" --max-papers 0
+"$PYTHON" "$PROJECT/scripts/04_generate_figures.py" --dpi 300
+"$PYTHON" "$PROJECT/scripts/06_fulltext_assessment.py"
+"$PYTHON" "$PROJECT/scripts/07_literature_evaluation.py"
+"$PYTHON" "$PROJECT/scripts/08_deep_research_dispatch.py"
+"$PYTHON" "$PROJECT/scripts/09_export_bibliography.py"
+"$PYTHON" "$PROJECT/scripts/05_inject_variables.py"
+```
+
+Stage 01 (`01_literature_search.py`) is the live/network retrieval path. Use it only when intentionally refreshing the corpus from engines configured in `manuscript/config.yaml`. It writes both the merged corpus and a deterministic `output/data/retrieval_report.json`. Resuming a populated retained corpus skips network retrieval. If its prior report is absent, the new report records `run_mode="resume_without_prior_retrieval_report"` with empty engine observations; the retained corpus receives no reconstructed engine attribution or counts.
+
+## Optional gap-filler search (Monid)
+
+Prefer configured MCP connectors and direct retrieval API keys before Monid.
+The shared Monid gateway (`infrastructure/search/monid/`) covers web-search
+and data-endpoint gaps with wallet pricing — compare providers via
+[`infrastructure/search/monid/PRICING.md`](../../../infrastructure/search/monid/PRICING.md).
+This exemplar does not import Monid from `src/`; opt-in live use only with
+`MONID_API_KEY`. Manuscript-scale synthesis remains on the offline
+`deep_research` replay path (`scripts/08_deep_research_dispatch.py`).
 
 ## Verification Commands
 
-Install the project dependencies as described in the [quickstart](docs/quickstart.md).
-
 ```bash
-uv run --no-sync pytest tests/ --cov=src --cov-fail-under=90
+uv run python scripts/pipeline/stage_01_test.py --project templates/template_literature_meta_analysis --project-only
+uv run python scripts/audit/check_template_drift.py --strict --project templates/template_literature_meta_analysis
+uv run python scripts/docgen/exemplar_roster.py --check
+uv run python scripts/audit/check_tracked_all.py
 ```
 
-Run the [renderer and validation stages](docs/rendering_pipeline.md#render-and-validate)
-for changes to manuscript sources, figures, or publication paths.
+These commands run from the monorepo root after explicit environment preparation.
+Stage 01 consumes the selected prepared interpreter; it neither creates an
+environment nor installs missing dependencies as a test fallback.
+
+For an independent source checkout, prepare its own Python 3.14/3.15 environment
+with the actual platform wheel matching `pyproject.toml` and this project's `dev` extra, following
+[`STANDALONE.md`](STANDALONE.md). From that checkout's root, run:
+
+```bash
+python -IB -m pytest tests/ --cov=src --cov-fail-under=90
+```
+
+This command uses the project's `pyproject.toml` and tests; it does not require
+the monorepo's `scripts/pipeline/` tree. The platform and exemplar candidates are
+unreleased, so provisioning must use an explicitly supplied platform wheel.
+
+Run the focused stage tests for the part you changed. For broad source/doc changes, run the project coverage gate plus the repo public-scope drift and guard checks.
 
 ## Contracts
 

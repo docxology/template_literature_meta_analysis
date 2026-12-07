@@ -11,8 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from config import resolve_manuscript_dir
-
+from template_literature_meta_analysis.knowledge_graph.hypothesis import configured_hypothesis_id
 
 VIZ_CONFIG: dict = {
     "figure_size": (12, 7),
@@ -66,8 +65,8 @@ HYPOTHESIS_NAMES: dict[str, str] = {
 
 
 def load_viz_labels_from_config(project_root: Path) -> None:
-    """Overlay subfield and hypothesis labels from manuscript config when present."""
-    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
+    """Overlay labels from the selected project manuscript configuration."""
+    config_path = project_root / "manuscript" / "config.yaml"
     if not config_path.exists():
         return
     cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
@@ -76,7 +75,10 @@ def load_viz_labels_from_config(project_root: Path) -> None:
         SUBFIELD_NAMES[key] = key.replace("_", " ").title()
     for hypothesis_id, hypothesis in (project_config.get("hypothesis_definitions") or {}).items():
         if isinstance(hypothesis, dict) and hypothesis.get("name"):
-            HYPOTHESIS_NAMES[hypothesis_id] = str(hypothesis["name"])
+            name = str(hypothesis["name"])
+            canonical_id = configured_hypothesis_id(hypothesis_id, hypothesis)
+            HYPOTHESIS_NAMES[hypothesis_id] = name
+            HYPOTHESIS_NAMES[canonical_id] = name
 
 
 def apply_visual_style() -> None:

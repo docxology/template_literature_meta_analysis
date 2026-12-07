@@ -10,36 +10,29 @@ from pathlib import Path
 
 import networkx as nx
 
-from config import resolve_manuscript_dir
-from analysis.citation_network import (
+from template_literature_meta_analysis.analysis.citation_network import (
     build_citation_graph,
     build_reference_index,
     compute_network_metrics,
     detect_communities,
     resolve_citations,
 )
-from analysis.descriptive_stats import build_meta_report, save_meta_report
-from analysis.entities import corpus_entities, extract_keyphrases
-from analysis.subfield_classifier import classify_corpus
-from analysis.temporal_analysis import (
+from template_literature_meta_analysis.analysis.descriptive_stats import build_meta_report, save_meta_report
+from template_literature_meta_analysis.analysis.entities import corpus_entities, extract_keyphrases
+from template_literature_meta_analysis.analysis.subfield_classifier import classify_corpus
+from template_literature_meta_analysis.analysis.temporal_analysis import (
     compute_subfield_timeline,
     compute_temporal_metrics,
     estimate_growth_rate,
 )
-from analysis.text_processing import build_tfidf_matrix, tokenize_documents
-from analysis.topic_modeling import fit_nmf_topics
-from literature.corpus import Corpus
-from literature.models import Paper
+from template_literature_meta_analysis.analysis.text_processing import build_tfidf_matrix, tokenize_documents
+from template_literature_meta_analysis.analysis.topic_modeling import fit_nmf_topics
+from template_literature_meta_analysis.literature.corpus import Corpus
 
 
-def _count_paper_references(paper: Paper) -> int:
-    refs = getattr(paper, "references", None)
-    if isinstance(refs, list) and refs:
-        return len(refs)
-    return len(getattr(paper, "referenced_works", []) or [])
-
-
-def run_meta_analysis_pipeline(args: argparse.Namespace, *, project_root: Path) -> None:
+def run_meta_analysis_pipeline(
+    args: argparse.Namespace, *, project_root: Path, config_source_bytes: bytes | None = None
+) -> None:
     """Run bibliometric analysis and write JSON artifacts under output/data/."""
     logger = logging.getLogger("meta_analysis")
     output_dir = Path(args.output_dir)
@@ -52,8 +45,8 @@ def run_meta_analysis_pipeline(args: argparse.Namespace, *, project_root: Path) 
     papers = [p for p in corpus.papers if p.year is None or p.year >= args.min_year]
     logger.info("Loaded %d papers (filtered >= %d)", len(papers), args.min_year)
 
-    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
-    classified = classify_corpus(papers, config_path=config_path)
+    config_path = project_root / "manuscript" / "config.yaml"
+    classified = classify_corpus(papers, config_path=config_path, config_source_bytes=config_source_bytes)
     subfield_counts = {sf: len(plist) for sf, plist in classified.items()}
     subfield_path = data_dir / "subfield_classification.json"
     with open(subfield_path, "w", encoding="utf-8") as handle:
@@ -68,7 +61,14 @@ def run_meta_analysis_pipeline(args: argparse.Namespace, *, project_root: Path) 
 
     try:
         temporal = compute_temporal_metrics(papers)
-        growth = estimate_growth_rate(temporal["year_counts"])
+        # Counts are defined for one observed year; inter-year growth is not.
+        # Keep the strict estimator's two-year precondition and report absence
+        # explicitly instead of fabricating zero growth or discarding counts.
+        growth = (
+            estimate_growth_rate(temporal["year_counts"])
+            if len(temporal["year_counts"]) >= 2
+            else {"mean_growth_rate": None, "doubling_time": None, "cagr": None}
+        )
         temporal_results = {
             "year_counts": {str(k): v for k, v in temporal["year_counts"].items()},
             "smoothed_annual": {str(k): v for k, v in temporal.get("smoothed_annual", {}).items()},
@@ -81,6 +81,8 @@ def run_meta_analysis_pipeline(args: argparse.Namespace, *, project_root: Path) 
             "doubling_time": growth["doubling_time"],
             "cagr": growth["cagr"],
         }
+        if len(temporal["year_counts"]) == 1:
+            temporal_results["growth_status"] = "insufficient_years"
     except ValueError as exc:
         logger.warning("Temporal analysis skipped: %s", exc)
         temporal_results = {"error": str(exc)}
@@ -139,7 +141,7 @@ def run_meta_analysis_pipeline(args: argparse.Namespace, *, project_root: Path) 
         "max_out_degree": metrics["max_out_degree"],
         "connected_components": metrics["connected_components"],
         "num_communities": len(set(communities.values())) if communities else 0,
-        "total_references": sum(_count_paper_references(p) for p in papers),
+        "total_references": sum(len(p.references) for p in papers),
         "top_pagerank": {k: float(v) for k, v in list(metrics["pagerank"].items())[:5]},
         "top_hubs": {k: float(v) for k, v in list(metrics.get("hubs", {}).items())[:5]},
         "top_authorities": {k: float(v) for k, v in list(metrics.get("authorities", {}).items())[:5]},
@@ -189,7 +191,7 @@ def run_meta_analysis_pipeline(args: argparse.Namespace, *, project_root: Path) 
     # Embedding similarity: compute and serialize top similar pairs + cluster labels
     if tfidf_matrix is not None and tfidf_matrix.shape[0] >= 2:
         try:
-            from analysis.embeddings import (
+            from template_literature_meta_analysis.analysis.embeddings import (
                 cluster_embeddings,
                 embed_corpus,
                 most_similar,
