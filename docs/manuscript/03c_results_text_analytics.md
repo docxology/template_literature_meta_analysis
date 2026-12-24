@@ -50,7 +50,7 @@ high between-subfield variance (rather than high global mean) are selected for d
 
 Named entity extraction over the {{ABSTRACT_COUNT}} abstracts identified {{NUM_ENTITIES}}
 unique entities. The most frequent entities reflect the clinical and pharmacological
-vocabulary of the modafinil literature.
+vocabulary of the {{SEARCH_TERM}} literature.
 
 **Table 4. Top named entities in abstracts.**
 

@@ -50,7 +50,47 @@ FIGURES_DIR = OUTPUT_DIR / "figures"
 
 # Key artifact paths
 CORPUS_PATH = DATA_DIR / "corpus.jsonl"
-MANUSCRIPT_DIR = PROJECT_ROOT / "manuscript"
+
+_MANUSCRIPT_SOURCE_SUFFIXES: frozenset[str] = frozenset({".md", ".tex"})
+_MANUSCRIPT_AUXILIARY_NAMES: frozenset[str] = frozenset(
+    {"AGENTS.md", "README.md", "SKILL.md", "SYNTAX.md", "preamble.md"}
+)
+
+
+def _has_manuscript_sources(directory: Path) -> bool:
+    """Return whether *directory* contains renderable manuscript source files."""
+    if not directory.is_dir():
+        return False
+    try:
+        return any(
+            path.is_file()
+            and path.suffix.lower() in _MANUSCRIPT_SOURCE_SUFFIXES
+            and path.name not in _MANUSCRIPT_AUXILIARY_NAMES
+            for path in directory.rglob("*")
+        )
+    except OSError:
+        return False
+
+
+def resolve_manuscript_dir(project_root: Path = PROJECT_ROOT) -> Path:
+    """Resolve the populated manuscript source directory for *project_root*.
+
+    The conventional ``manuscript/`` tree wins when it contains renderable
+    Markdown/TeX source; otherwise a populated ``docs/manuscript/`` tree is
+    used, matching the shared renderer's source resolution. When neither
+    candidate is populated the conventional path is returned so existing
+    diagnostics stay stable.
+    """
+    root = Path(project_root)
+    conventional = root / "manuscript"
+    documentation = root / "docs" / "manuscript"
+    for candidate in (conventional, documentation):
+        if _has_manuscript_sources(candidate):
+            return candidate
+    return conventional
+
+
+MANUSCRIPT_DIR = resolve_manuscript_dir(PROJECT_ROOT)
 
 # ---------------------------------------------------------------------------
 # Analysis defaults (02_meta_analysis_pipeline.py)
@@ -115,6 +155,7 @@ __all__ = [
     "FIGURES_DIR",
     "CORPUS_PATH",
     "MANUSCRIPT_DIR",
+    "resolve_manuscript_dir",
     # Analysis defaults
     "DEFAULT_N_TOPICS",
     "DEFAULT_MAX_FEATURES",

@@ -21,7 +21,9 @@ from infrastructure.rendering.manuscript_injection import (
     validate_hydration_paths,
     validate_project_selection,
 )
+from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.manuscript.variables import compute_variables, inject_variables
+from template_literature_meta_analysis.manuscript.variables.hydration import hydrate_resolved_manuscript_tree
 
 logger = get_logger(__name__)
 
@@ -39,7 +41,7 @@ def main() -> int:
     args = parser.parse_args()
 
     project_dir = resolve_project_dir(args.project)
-    manuscript_dir = project_dir / "manuscript"
+    manuscript_dir = resolve_manuscript_dir(project_dir)
     output_dir = project_dir / "output"
 
     if not manuscript_dir.exists():
@@ -49,7 +51,11 @@ def main() -> int:
         logger.error("Output directory not found: %s", output_dir)
         return 1
 
-    validate_hydration_paths(PROJECT_ROOT, retain_variables=True)
+    if manuscript_dir != project_dir / "manuscript":
+        hydrate = hydrate_resolved_manuscript_tree
+    else:
+        validate_hydration_paths(PROJECT_ROOT, retain_variables=True)
+        hydrate = hydrate_manuscript_tree
 
     with log_operation("Manuscript variable injection"):
         variables = compute_variables(output_dir)
@@ -57,7 +63,7 @@ def main() -> int:
         def render(filename: str, content: str) -> str:
             return inject_variables(content, variables, filename=filename)
 
-        files_changed, total_injected = hydrate_manuscript_tree(
+        files_changed, total_injected = hydrate(
             PROJECT_ROOT, render, dry_run=args.dry_run, variables=variables
         )
 

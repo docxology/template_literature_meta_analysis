@@ -5,7 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 
-from template_literature_meta_analysis.config import DEFAULT_ARXIV_QUERIES, DEFAULT_RELEVANCE_KEYWORDS, MANUSCRIPT_DIR
+from template_literature_meta_analysis.config import (
+    DEFAULT_ARXIV_QUERIES,
+    DEFAULT_RELEVANCE_KEYWORDS,
+    MANUSCRIPT_DIR,
+    resolve_manuscript_dir,
+)
 from template_literature_meta_analysis.config_loader import (
     default_config_path,
     load_fulltext_config,
@@ -90,6 +95,26 @@ project_config:
 
 def test_default_config_path_points_at_manuscript() -> None:
     assert default_config_path() == MANUSCRIPT_DIR / "config.yaml"
+
+
+def test_resolve_manuscript_dir_prefers_populated_conventional_tree(tmp_path: Path) -> None:
+    (tmp_path / "manuscript").mkdir()
+    (tmp_path / "manuscript" / "section.md").write_text("# Section\n", encoding="utf-8")
+    (tmp_path / "docs" / "manuscript").mkdir(parents=True)
+    (tmp_path / "docs" / "manuscript" / "section.md").write_text("# Section\n", encoding="utf-8")
+
+    assert resolve_manuscript_dir(tmp_path) == tmp_path / "manuscript"
+
+
+def test_resolve_manuscript_dir_falls_back_to_docs_tree(tmp_path: Path) -> None:
+    (tmp_path / "docs" / "manuscript").mkdir(parents=True)
+    (tmp_path / "docs" / "manuscript" / "section.md").write_text("# Section\n", encoding="utf-8")
+
+    assert resolve_manuscript_dir(tmp_path) == tmp_path / "docs" / "manuscript"
+
+
+def test_resolve_manuscript_dir_returns_conventional_when_nothing_populated(tmp_path: Path) -> None:
+    assert resolve_manuscript_dir(tmp_path) == tmp_path / "manuscript"
 
 
 def test_load_project_config_rejects_non_mapping_project_block(tmp_path: Path) -> None:

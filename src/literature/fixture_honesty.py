@@ -34,11 +34,34 @@ def validate_fixture_honesty(
     search_term: str | None = None,
     extra_paths: list[Path] | None = None,
 ) -> list[FixtureHonestyFinding]:
-    """Validate fixture honesty."""
+    """Validate that manuscript prose does not present fixture output as empirical findings.
+
+    Fails closed when the manuscript directory is missing or contains no
+    Markdown files to inspect: an audit over zero files must not report success.
+    """
+    if not manuscript_dir.is_dir():
+        return [
+            FixtureHonestyFinding(
+                path=manuscript_dir,
+                line_number=0,
+                message="Manuscript directory not found; fixture honesty audit cannot run",
+                excerpt=str(manuscript_dir),
+            )
+        ]
+
     findings: list[FixtureHonestyFinding] = []
     paths = sorted(manuscript_dir.glob("*.md"))
     if extra_paths:
         paths.extend(extra_paths)
+    if not paths:
+        return [
+            FixtureHonestyFinding(
+                path=manuscript_dir,
+                line_number=0,
+                message="No manuscript Markdown files found; fixture honesty audit cannot run",
+                excerpt=str(manuscript_dir),
+            )
+        ]
     for path in paths:
         if not path.exists():
             continue

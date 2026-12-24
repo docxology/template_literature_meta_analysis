@@ -628,3 +628,46 @@ def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path) -> 
     invoke()
     assert json.loads(retained.read_bytes()) == compute_variables(output)
     assert rendered.read_bytes() == b"changed\n"
+
+
+def test_injection_supports_docs_manuscript_source(tmp_path: Path) -> None:
+    """The standalone layout resolves its source from docs/manuscript."""
+    import shutil
+
+    from infrastructure.core.execution_boundary import build_bounded_env, run_bounded_subprocess
+
+    source = Path(__file__).resolve().parents[1]
+    project = tmp_path.resolve() / "templates" / "docs_review"
+    (project / "scripts").mkdir(parents=True)
+    shutil.copy2(source / "pyproject.toml", project)
+    for name in ("05_inject_variables.py", "_bootstrap.py"):
+        shutil.copy2(source / "scripts" / name, project / "scripts")
+    shutil.copytree(source / "src", project / "src", ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
+    manuscript = project / "docs" / "manuscript"
+    manuscript.mkdir(parents=True)
+    section = manuscript / "02e_methods_viz_injection.md"
+    section.write_text("{{SEARCH_TERM}} grew {{CAGR_PCT}}%.\n", encoding="utf-8")
+    (manuscript / "config.yaml").write_text("project_config:\n  search:\n    term: café\n", encoding="utf-8")
+    output = project / "output"
+    data = output / "data"
+    data.mkdir(parents=True)
+    (data / "temporal_analysis.json").write_text(json.dumps({"cagr": 0.125}), encoding="utf-8")
+
+    def invoke(*args: str) -> None:
+        result = run_bounded_subprocess(
+            [sys.executable, "-IB", str(project / "scripts/05_inject_variables.py"), "--project", project.name, *args],
+            cwd=project,
+            env=build_bounded_env(),
+            timeout=60,
+        )
+        assert not result.timed_out and not result.custody_refused and not result.command_error
+        assert result.returncode == result.original_returncode == 0, result.stderr[-1600:]
+
+    invoke("--dry-run")
+    assert not (output / "manuscript").exists()
+    assert not (data / "manuscript_variables.json").exists()
+    invoke()
+    rendered = output / "manuscript" / section.name
+    assert rendered.read_text(encoding="utf-8") == "café grew 12.50%.\n"
+    assert (output / "manuscript" / "hydration_manifest.json").is_file()
+    assert json.loads((data / "manuscript_variables.json").read_bytes()) == compute_variables(output)

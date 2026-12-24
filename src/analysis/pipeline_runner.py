@@ -28,6 +28,7 @@ from template_literature_meta_analysis.analysis.temporal_analysis import (
 from template_literature_meta_analysis.analysis.text_processing import build_tfidf_matrix, tokenize_documents
 from template_literature_meta_analysis.analysis.topic_modeling import fit_nmf_topics
 from template_literature_meta_analysis.literature.corpus import Corpus
+from template_literature_meta_analysis.config import resolve_manuscript_dir
 
 
 def run_meta_analysis_pipeline(
@@ -45,7 +46,7 @@ def run_meta_analysis_pipeline(
     papers = [p for p in corpus.papers if p.year is None or p.year >= args.min_year]
     logger.info("Loaded %d papers (filtered >= %d)", len(papers), args.min_year)
 
-    config_path = project_root / "manuscript" / "config.yaml"
+    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
     classified = classify_corpus(papers, config_path=config_path, config_source_bytes=config_source_bytes)
     subfield_counts = {sf: len(plist) for sf, plist in classified.items()}
     subfield_path = data_dir / "subfield_classification.json"

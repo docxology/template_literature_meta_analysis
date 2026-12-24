@@ -354,6 +354,63 @@ class TestLiteratureEvaluationScript:
 
         assert exc_info.value.code == 1
 
+    def test_fixture_honesty_exits_nonzero_when_manuscript_missing(self, sample_papers, tmp_path):
+        """A missing manuscript tree fails closed instead of auditing zero files."""
+        from template_literature_meta_analysis.literature.corpus import Corpus
+
+        corpus = Corpus()
+        for paper in sample_papers:
+            corpus.add(paper)
+        corpus_path = tmp_path / "corpus.jsonl"
+        corpus.save(corpus_path)
+        output_dir = tmp_path / "output"
+
+        mod = _load_script_module("literature_evaluation_missing", SCRIPTS_DIR / "07_literature_evaluation.py")
+        mod.PROJECT_ROOT = tmp_path
+        with _argv(
+            [
+                "07_literature_evaluation.py",
+                "--corpus",
+                str(corpus_path),
+                "--output-dir",
+                str(output_dir),
+                "--fixture-honesty",
+            ]
+        ):
+            with pytest.raises(SystemExit) as exc_info:
+                mod.main()
+
+        assert exc_info.value.code == 1
+
+    def test_fixture_honesty_exits_nonzero_when_manuscript_empty(self, sample_papers, tmp_path):
+        """An empty manuscript directory provides no files to audit and fails closed."""
+        from template_literature_meta_analysis.literature.corpus import Corpus
+
+        (tmp_path / "manuscript").mkdir()
+        corpus = Corpus()
+        for paper in sample_papers:
+            corpus.add(paper)
+        corpus_path = tmp_path / "corpus.jsonl"
+        corpus.save(corpus_path)
+        output_dir = tmp_path / "output"
+
+        mod = _load_script_module("literature_evaluation_empty", SCRIPTS_DIR / "07_literature_evaluation.py")
+        mod.PROJECT_ROOT = tmp_path
+        with _argv(
+            [
+                "07_literature_evaluation.py",
+                "--corpus",
+                str(corpus_path),
+                "--output-dir",
+                str(output_dir),
+                "--fixture-honesty",
+            ]
+        ):
+            with pytest.raises(SystemExit) as exc_info:
+                mod.main()
+
+        assert exc_info.value.code == 1
+
 
 class TestBibliographyExportScript:
     """Integration tests for 09_export_bibliography.py."""

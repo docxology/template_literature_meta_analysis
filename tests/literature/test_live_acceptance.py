@@ -12,6 +12,7 @@ import pytest
 from werkzeug.wrappers import Response
 
 from infrastructure.search.literature.live_contract import LiteratureFailed, LiveSession, LiveSettings
+from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.literature.corpus import Corpus
 from template_literature_meta_analysis.literature.live_acceptance import _validate_temporal_analysis, main, run_live
 from template_literature_meta_analysis.literature.live_workflow import parse_workflow
@@ -25,7 +26,7 @@ def copied_project(tmp_path):
     root = tmp_path / ROOT.name
     shutil.copytree(ROOT / "src", root / "src", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / "data", root / "data")
-    shutil.copytree(ROOT / "manuscript", root / "manuscript")
+    shutil.copytree(resolve_manuscript_dir(ROOT), root / "manuscript")
     shutil.copy2(ROOT / "pyproject.toml", root / "pyproject.toml")
     return root
 

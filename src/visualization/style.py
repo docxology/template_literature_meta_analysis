@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.knowledge_graph.hypothesis import configured_hypothesis_id
 
 VIZ_CONFIG: dict = {
@@ -66,7 +67,7 @@ HYPOTHESIS_NAMES: dict[str, str] = {
 
 def load_viz_labels_from_config(project_root: Path) -> None:
     """Overlay labels from the selected project manuscript configuration."""
-    config_path = project_root / "manuscript" / "config.yaml"
+    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
     if not config_path.exists():
         return
     cfg = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}

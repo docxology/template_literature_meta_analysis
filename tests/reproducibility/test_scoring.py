@@ -644,6 +644,18 @@ class TestVerifySourceQuote:
         """A quote that splits to zero words (whitespace-only) must return False."""
         assert verify_source_quote("   \t  \n  ", "some fulltext content here") is False
 
+    def test_unmatched_quote_on_large_fulltext_is_bounded(self) -> None:
+        """An unmatched 25-word quote against a 6,000-word text stays fast."""
+        import time
+
+        fulltext = " ".join(f"w{index % 500}" for index in range(6000))
+        quote = " ".join(f"unrelated{index}" for index in range(25))
+
+        started = time.monotonic()
+        assert verify_source_quote(quote, fulltext) is False
+        elapsed = time.monotonic() - started
+        assert elapsed < 1.0, f"verify_source_quote took {elapsed:.2f}s"
+
 
 class TestWeakComponentCoveragePhantomEdges:
     """Verify rc5 never exceeds 1.0 when edges reference phantom node ids."""

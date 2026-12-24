@@ -31,3 +31,15 @@ def test_empirical_phrasing_fails(tmp_path: Path) -> None:
     findings = validate_fixture_honesty(tmp_path)
     assert len(findings) == 1
     assert findings[0].line_number == 1
+
+
+def test_missing_directory_fails_closed(tmp_path: Path) -> None:
+    findings = validate_fixture_honesty(tmp_path / "missing")
+    assert len(findings) == 1
+    assert "not found" in findings[0].message.lower()
+
+
+def test_empty_directory_fails_closed(tmp_path: Path) -> None:
+    findings = validate_fixture_honesty(tmp_path)
+    assert len(findings) == 1
+    assert "no manuscript markdown files" in findings[0].message.lower()

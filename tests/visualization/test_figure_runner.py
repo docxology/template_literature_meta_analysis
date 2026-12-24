@@ -417,10 +417,11 @@ def test_figure_alt_text_specs_are_complete_specific_and_nonredundant() -> None:
 
 def test_committed_referenced_figures_have_explicit_alt_text() -> None:
     from infrastructure.validation.content.figure_validator import validate_figure_registry
+    from template_literature_meta_analysis.config import resolve_manuscript_dir
 
     valid, issues = validate_figure_registry(
         PROJECT_ROOT / "output" / "figures" / "figure_registry.json",
-        PROJECT_ROOT / "manuscript",
+        resolve_manuscript_dir(PROJECT_ROOT),
         require_accessibility=True,
     )
 
