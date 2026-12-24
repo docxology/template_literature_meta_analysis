@@ -96,7 +96,13 @@ class Corpus:
         """Process deduplicate by metadata."""
         grouped: dict[str, list[str]] = {}
         for cid, paper in self._papers.items():
-            grouped.setdefault(paper.publication_signature, []).append(cid)
+            signature = paper.publication_signature
+            # Records without a title or author cannot be identified by
+            # metadata; grouping them under one empty key would collapse
+            # distinct DOIs into a single record.
+            if not signature:
+                continue
+            grouped.setdefault(signature, []).append(cid)
 
         removed = 0
         for ids in grouped.values():

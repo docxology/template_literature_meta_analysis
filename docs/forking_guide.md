@@ -9,7 +9,7 @@
 ## The one idea to internalize
 
 **Every domain-specific fact in the paper is injected from
-[`manuscript/config.yaml`](../manuscript/config.yaml) and the pipeline's own
+[`docs/manuscript/config.yaml`](manuscript/config.yaml) and the pipeline's own
 outputs.** The manuscript prose contains **no hard-coded topic terms** — it is
 written entirely in `{{TOKENS}}` (`{{SEARCH_TERM_TITLE}}`, `{{CORPUS_SIZE}}`,
 `{{SUBFIELD_TABLE}}`, `{{HYPOTHESIS_TABLE}}`, …). Re-targeting the config

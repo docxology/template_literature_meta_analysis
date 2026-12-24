@@ -9,11 +9,14 @@ from typing import Any
 import pytest
 import yaml
 
+from template_literature_meta_analysis.config import resolve_manuscript_dir
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MANUSCRIPT_DIR = resolve_manuscript_dir(PROJECT_ROOT)
 CONFIG_PATHS = (
-    PROJECT_ROOT / "manuscript" / "config.yaml",
-    PROJECT_ROOT / "manuscript" / "config.yaml.example",
+    MANUSCRIPT_DIR / "config.yaml",
+    MANUSCRIPT_DIR / "config.yaml.example",
 )
 DEFAULT_ANALYSIS_SCRIPTS = [
     "02_meta_analysis_pipeline.py",

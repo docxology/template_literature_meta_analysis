@@ -35,7 +35,7 @@ increase runtime and API load.
 
 The small corpus under `data/fixtures/` is synthetic (reserved test DOIs and generated
 authors) and exists only for offline tests. It is not silently substituted for the
-tracked analysis corpus. A user who regenerates empirical findings must run retrieval,
+tracked analysis corpus. A user who regenerates research findings must run retrieval,
 analysis, figures, and manuscript injection together and retain the resulting corpus and
 retrieval report; fixture-only runs demonstrate machinery, not findings about
 {{SEARCH_TERM}}.

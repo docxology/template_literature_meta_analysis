@@ -24,6 +24,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.config_loader import (
     load_fulltext_config,
     load_reproducibility_config,
@@ -114,7 +115,7 @@ def _score_to_dict(score: ReproducibilityScore, *, quote_verification_rate: floa
 def run_reproducibility_pipeline(args: argparse.Namespace, *, project_root: Path) -> None:
     """Build reproducibility workflow graphs and score them for one corpus."""
     run_logger = logging.getLogger("reproducibility_assessment")
-    config_path = Path(args.config) if args.config else project_root / "manuscript" / "config.yaml"
+    config_path = Path(args.config) if args.config else resolve_manuscript_dir(project_root) / "config.yaml"
     if args.config and not config_path.exists():
         raise FileNotFoundError(f"Configuration file does not exist: {config_path}")
     if config_path.exists():

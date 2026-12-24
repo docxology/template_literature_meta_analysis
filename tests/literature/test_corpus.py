@@ -293,6 +293,18 @@ class TestCorpusMetadataDedup:
         assert corpus.papers[0].arxiv_id == "2201.00001"
         assert corpus.papers[0].is_preprint is True
 
+    def test_deduplicate_skips_records_without_publication_signature(self):
+        """Empty-title, empty-author records with distinct DOIs stay distinct."""
+        first = Paper(title="", doi="10.1000/a")
+        second = Paper(title="", doi="10.1000/b")
+
+        corpus = Corpus([first, second])
+        removed = corpus.deduplicate_by_metadata()
+
+        assert removed == 0
+        assert len(corpus) == 2
+        assert {paper.doi for paper in corpus.papers} == {"10.1000/a", "10.1000/b"}
+
 
 # ---------------------------------------------------------------------------
 # Corpus filter_by_year

@@ -9,9 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from template_literature_meta_analysis.config import resolve_manuscript_dir
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PREAMBLE_PATH = PROJECT_ROOT / "manuscript" / "preamble.md"
+PREAMBLE_PATH = resolve_manuscript_dir(PROJECT_ROOT) / "preamble.md"
 SECTION_BARRIER = r"\AddToHook{cmd/section/before}{\clearpage}"
 
 
