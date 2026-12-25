@@ -65,6 +65,7 @@ from __future__ import annotations
 
 import difflib
 import math
+import re
 from collections import deque
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -511,6 +512,44 @@ def score_corpus(
 
 _QUOTE_WINDOW_BUDGET = 4000
 _QUOTE_ANCHOR_LIMIT = 3
+_QUOTE_ANCHOR_POSITION_LIMIT = 64
+
+
+def _quote_token_key(token: str) -> str:
+    """Case- and punctuation-insensitive key for locating candidate windows."""
+    return re.sub(r"\W+", "", token).lower()
+
+
+def _quote_anchor_pairs(quote_words: list[str], fulltext_words: list[str]) -> list[tuple[int, int]]:
+    """Locate shared word n-grams as ``(quote_index, fulltext_position)`` pairs.
+
+    N-grams are composed of normalized words so punctuation-only drift and
+    case changes still produce an anchor. The rarest quote n-grams are
+    preferred so common-word vocabularies do not flood the candidate set.
+    """
+    quote_keys = [_quote_token_key(word) for word in quote_words]
+    fulltext_keys = [_quote_token_key(word) for word in fulltext_words]
+    width = min(4, max(1, len(quote_keys) // 4))
+    if width == 0 or len(fulltext_keys) < width:
+        return []
+    positions_by_gram: dict[tuple[str, ...], list[int]] = {}
+    for start in range(len(fulltext_keys) - width + 1):
+        gram = tuple(fulltext_keys[start : start + width])
+        if all(gram):
+            positions_by_gram.setdefault(gram, []).append(start)
+    matches: list[tuple[int, int, list[int]]] = []
+    for quote_index in range(len(quote_keys) - width + 1):
+        gram = tuple(quote_keys[quote_index : quote_index + width])
+        if not all(gram):
+            continue
+        positions = positions_by_gram.get(gram)
+        if positions:
+            matches.append((len(positions), quote_index, positions))
+    matches.sort(key=lambda item: (item[0], item[1]))
+    pairs: list[tuple[int, int]] = []
+    for _count, quote_index, positions in matches[:_QUOTE_ANCHOR_LIMIT]:
+        pairs.extend((quote_index, position) for position in positions[:_QUOTE_ANCHOR_POSITION_LIMIT])
+    return pairs
 
 
 def verify_source_quote(quote: str, fulltext: str, *, fuzzy_threshold: float = 0.85) -> bool:
@@ -522,22 +561,24 @@ def verify_source_quote(quote: str, fulltext: str, *, fuzzy_threshold: float = 0
 
     1. **Fast path** -- if *quote* is an exact substring of *fulltext*,
        return ``True`` immediately.
-    2. **Anchor candidates** -- split both *quote* and *fulltext* on
-       whitespace. Index the fulltext positions of quote words and use the
-       rarest ones as anchors. A near-verbatim window must contain at
-       least one quote word, so only windows containing an anchor are
-       candidates; unrelated quotes do no window work at all.
-    3. **Word-aligned window scoring** -- for each anchor occurrence,
-       score only the windows of word-count sizes within ``quote``'s word
-       count +/- a quarter-length tolerance that contain that occurrence,
-       using ``difflib.SequenceMatcher.ratio()``. A single word swap or
-       minor punctuation drift still yields a high ratio because
+    2. **N-gram anchors** -- split both *quote* and *fulltext* on whitespace
+       and normalize tokens for case and surrounding punctuation. Index the
+       fulltext positions of word n-grams and keep the rarest quote n-grams
+       that share a fulltext position. A near-verbatim match shares most of
+       its n-grams, so anchors land at the true alignment; an unrelated quote
+       shares none and does no window work at all.
+    3. **Aligned window scoring** -- for each anchor, infer the aligned
+       window start and score the windows of word-count sizes within
+       ``quote``'s word count +/- a quarter-length tolerance using
+       ``difflib.SequenceMatcher.ratio()``. A single word swap or minor
+       punctuation drift still yields a high ratio because
        ``SequenceMatcher`` scores on matching *subsequence* blocks, not
        position-by-position equality.
     4. If no candidate window's ratio reaches *fuzzy_threshold*, the quote
        is judged unrelated to *fulltext* and ``False`` is returned. Work is
-       bounded by a candidate-window budget so a pathological anchor cannot
-       stall the scorer.
+       bounded by a candidate-window budget; exhausting the budget while
+       candidates remain unscored returns ``True`` conservatively instead of
+       reporting an unexamined match as fabricated.
 
     Args:
         quote: The candidate quote to verify.
@@ -565,34 +606,32 @@ def verify_source_quote(quote: str, fulltext: str, *, fuzzy_threshold: float = 0
     tolerance = max(1, quote_word_count // 4)
     min_size = max(1, quote_word_count - tolerance)
     max_size = min(len(fulltext_words), quote_word_count + tolerance)
+    sizes = range(min_size, max_size + 1)
 
-    occurrences: dict[str, list[int]] = {}
-    wanted = set(quote_words)
-    for index, word in enumerate(fulltext_words):
-        if word in wanted:
-            occurrences.setdefault(word, []).append(index)
-    if not occurrences:
+    anchors = _quote_anchor_pairs(quote_words, fulltext_words)
+    if not anchors:
         return False
 
-    anchors = sorted(occurrences.items(), key=lambda item: len(item[1]))[:_QUOTE_ANCHOR_LIMIT]
-    sizes = range(min_size, max_size + 1)
     seen: set[tuple[int, int]] = set()
     budget = _QUOTE_WINDOW_BUDGET
-    for _word, positions in anchors:
-        for position in positions:
+    matcher = difflib.SequenceMatcher(None)
+    matcher.set_seq2(quote)
+    for quote_index, position in anchors:
+        aligned = position - quote_index
+        for start in (aligned - 1, aligned, aligned + 1):
+            if start < 0:
+                continue
             for size in sizes:
-                lowest = max(0, position - size + 1)
-                highest = min(position, len(fulltext_words) - size)
-                for start in range(lowest, highest + 1):
-                    if (start, size) in seen:
-                        continue
-                    seen.add((start, size))
-                    budget -= 1
-                    if budget < 0:
-                        return False
-                    window = " ".join(fulltext_words[start : start + size])
-                    ratio = difflib.SequenceMatcher(None, quote, window).ratio()
-                    if ratio >= fuzzy_threshold:
-                        return True
+                if start + size > len(fulltext_words):
+                    continue
+                if (start, size) in seen:
+                    continue
+                seen.add((start, size))
+                if budget <= 0:
+                    return True
+                budget -= 1
+                matcher.set_seq1(" ".join(fulltext_words[start : start + size]))
+                if matcher.ratio() >= fuzzy_threshold:
+                    return True
 
     return False

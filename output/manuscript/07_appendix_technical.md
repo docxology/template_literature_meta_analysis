@@ -55,13 +55,14 @@ $$
 $$
 
 where $N_{\text{start}}$ and $N_{\text{end}}$ are the publication counts in the first and
-last years of the corpus, respectively. The doubling time is
-$t_d = \ln(2) / \ln(1 + \text{CAGR})$. For this run: CAGR = 5.48\%, doubling time
-= 9.2 years.
+last years of the analysis, respectively. The compound annual growth rate is
+5.48\%. To estimate doubling time, the pipeline uses the arithmetic
+mean of annual growth rates $\bar{g}$. For a positive mean, the estimate is
+$t_d = \ln(2) / \ln(1 + \bar{g})$, or 9.2 years in this run.
 
 ## Configuration Surface
 
-A single `manuscript/config.yaml` controls the search term, per-engine query and keyword
+A single `docs/manuscript/config.yaml` controls the search term, per-engine query and keyword
 sets, engine enable toggles, subfield taxonomy, hypotheses, full-text and embedding
 options, and paper metadata. This run drew on 10 engines, a
 6-bucket taxonomy, and 6 hypotheses.

@@ -29,7 +29,7 @@ uv run python scripts/audit/copy_exemplar.py \
   --dest projects/working/my_review \
   --new-name my_review
 
-# 2. Edit ONE file: projects/working/my_review/manuscript/config.yaml
+# 2. Edit ONE file: projects/working/my_review/manuscript/config.yaml (monorepo layout)
 #    → project_config.search.{term,query,arxiv_queries,relevance_keywords}
 #    → project_config.subfield_keywords  (your taxonomy)
 #    → project_config.hypothesis_definitions  (your hypotheses)
@@ -53,10 +53,12 @@ Your fork under `projects/working/my_review/` is local-only and won't be pushed
 even with `git add -f` — `scripts/audit/check_tracked_all.py` blocks it in
 `pre-push-quick`. See the [repository confidentiality rules](https://github.com/docxology/template/blob/main/AGENTS.md#confidentiality-invariant-this-is-a-public-repo).
 
-## The single control surface: `manuscript/config.yaml`
+## The single control surface: `config.yaml`
 
-Everything you need to re-target lives under `project_config:`. The blocks, in
-the order you'll touch them:
+In a standalone checkout (like this one) the file is `docs/manuscript/config.yaml`;
+the Template monorepo fork examples below use the project-local
+`manuscript/config.yaml` layout. Everything you need to re-target lives under
+`project_config:`. The blocks, in the order you'll touch them:
 
 ### 1. `search` — what to fetch and how to filter
 
@@ -189,7 +191,7 @@ uv run python scripts/audit/check_template_drift.py
 | Corpus is tiny / empty | `relevance_keywords` too narrow, or `query` too restrictive | Broaden keywords/query; inspect `output/data/corpus.jsonl`; remember the filter is case-insensitive substring |
 | `Semantic Scholar: 0 papers` | S2 rate-limits (HTTP 429) without an API key | Expected; the run continues on the other engines. Set an S2 key for reliability |
 | `RuntimeError: Unresolved variables in <file>` | A `{{TOKEN}}` isn't produced by `compute_variables` | Add it there, or remove the token from the manuscript |
-| `{{TOKEN}}` literal in PDF | Stage 5 not re-run after a manuscript/config edit | Re-run `05_inject_variables.py` |
+| `{{TOKEN}}` literal in PDF | Stage 5 not re-run after a config edit | Re-run `05_inject_variables.py` |
 | Hypothesis scores all read `pending` | Stage 03 (KG) hasn't run, or no Ollama | Run `03_build_knowledge_graph.py` (needs Ollama); scores then populate |
 | `mmdc could not find Chrome` at PDF stage | Mermaid blocks need `chrome-headless-shell` | `npx --yes puppeteer browsers install chrome-headless-shell` |
 | Stale `*.egg-info/` after rename | editable install under old name | `rm -rf src/*.egg-info/` (already git-ignored) |

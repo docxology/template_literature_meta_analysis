@@ -49,20 +49,17 @@ paper intentionally does not reconstruct source-specific counts from the merged 
 
 ## Canonical Identifier Hierarchy
 
-Heterogeneous records are reconciled by a **canonical identifier hierarchy** —
-DOI $>$ arXiv ID $>$ Semantic Scholar ID $>$ OpenAlex ID $>$ a stable digest of the
-normalized title. When two records share a canonical identifier they are merged, keeping
-the version with the most complete metadata (a count of non-None optional fields). The
-DOI is normalized: case-folded, resolver-prefix stripped, so the same paper returned by
-two engines under case/format-variant DOIs merges. For this run, 2260 records
-carry DOIs, 923 carry OpenAlex IDs, and 1 carry arXiv
-IDs. The de-duplicated corpus for this run holds $N = 2334$ records published
-across 2000--2026.
+The pipeline ranks identifiers as DOI $>$ PMID $>$ arXiv ID $>$ Semantic Scholar
+ID $>$ OpenAlex ID, with a stable digest of the normalized title as a fallback.
+It strips DOI resolver prefixes and ignores case. For duplicate keys it keeps
+the record with the largest number of populated optional fields. Identifier
+counts were 2260 for DOI, 923 for OpenAlex and
+1 for arXiv. Retrieval yielded $N = 2334$ unique records. Of the
+2234 records in the analysis subset, 2234
+date from 2000 to 2026.
 
 ## Relevance Filtering
 
-After de-duplication, a relevance filter drops papers whose title and abstract contain
-none of the configured relevance keywords (modafinil, armodafinil, provigil, wakefulness, narcolepsy, cognitive enhancement, alertness, sleep deprivation, vigilance, eugeroic). Keywords are matched
-case-insensitively; an empty keyword list is treated as no filter to avoid silently
-wiping the corpus. A year filter then excludes papers published before the configured
-start year (2000).
+After deduplication, we match any keyword (modafinil, armodafinil, provigil, wakefulness, narcolepsy, cognitive enhancement, alertness, sleep deprivation, vigilance, eugeroic) in titles
+or abstracts, ignoring case. An empty list skips this step. The search applies
+its configured year cutoff. The bibliometric series starts in 2000.
