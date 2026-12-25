@@ -155,7 +155,7 @@ output, and the project test suite plus the ≥90 % coverage gate validate `src/
 before any figures or manuscript numbers are trusted.
 
 Prepare the project's own declared environment first, following
-[the shared run surface](../../README.md#run-surface). Stage 01 admits that
+[the shared run surface](https://github.com/docxology/template/blob/main/README.md#run-surface). Stage 01 admits that
 already prepared interpreter; it does not provision dependencies during testing:
 
 ```bash
@@ -238,5 +238,8 @@ Navigation links to in-tree documents (keeps them discoverable):
 
 Default CI builds this template's wheel and runs focused behavioral tests. Further
 hardening can add live database retrieval, extraction calibration and stable provider exports. The complete suites and native/provider acceptance remain opt-in;
-see [functional CI and hardening](../../../docs/development/ci.md) for commands
-and the evidence each lane establishes.
+CI for this exemplar runs from the [docxology/template](https://github.com/docxology/template)
+monorepo (`projects/templates/template_literature_meta_analysis`); the standalone
+repository ships no separate workflow. See the monorepo's
+[functional CI and hardening](https://github.com/docxology/template/blob/main/docs/development/ci.md)
+for commands and the evidence each lane establishes.
