@@ -6,12 +6,14 @@ import argparse
 import json
 import math
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import template_literature_meta_analysis.knowledge_graph.hypothesis as hypotheses
 from template_literature_meta_analysis.analysis.pipeline_runner import run_meta_analysis_pipeline
+from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.config_loader import load_project_config
 from template_literature_meta_analysis.config_validation import require_valid_config
 from template_literature_meta_analysis.knowledge_graph.graph_builder import KnowledgeGraph
@@ -26,6 +28,7 @@ from template_literature_meta_analysis.literature.live_workflow import parse_wor
 from template_literature_meta_analysis.literature.models import Author, Paper
 from template_literature_meta_analysis.reproducibility.scoring import composite_score
 
+from infrastructure.search.literature import live_contract as _live_contract
 from infrastructure.search.literature.live_artifacts import (
     annotation_prompt,
     annotation_schema,
@@ -50,6 +53,83 @@ from infrastructure.search.literature.live_providers import (
 from infrastructure.search.literature.live_transport import LocalGenerator
 
 CAPABILITIES = ["retrieval", "fulltext", "extraction", "local-model", "kg"]
+
+
+def _resolved_manuscript_config(project_root: Path) -> str:
+    """Return the project-relative path of the resolved manuscript config."""
+    root = Path(project_root).absolute()
+    config_path = resolve_manuscript_dir(root) / "config.yaml"
+    if not config_path.is_file():
+        raise LiteratureFailed(f"manuscript config is missing: {config_path}")
+    return config_path.relative_to(root).as_posix()
+
+
+class _ResolvedProjectRoot:
+    """Path-like project root mapping the conventional config path to the resolved one."""
+
+    __slots__ = ("config_relative", "root")
+
+    def __init__(self, root: Path, config_relative: str) -> None:
+        self.root = root
+        self.config_relative = config_relative
+
+    def __truediv__(self, other: str | Path) -> Path:
+        if str(other) == "manuscript/config.yaml":
+            return self.root / self.config_relative
+        return self.root / other
+
+
+@contextmanager
+def _resolved_config_manifest(project_root: Path, config_relative: str):
+    """Admit the resolved manuscript config through the shared source manifest.
+
+    Platform 5.3.0 binds the literal ``manuscript/config.yaml`` path. Standalone
+    checkouts keep the config under ``docs/manuscript/``; this scoped wrapper
+    resolves that one path and records its manifest key while delegating every
+    other custody check to the shared implementation.
+    """
+    original = _live_contract.source_manifest
+
+    def resolved(root: Path, *, active_source_root: Path | None = None) -> dict[str, str]:
+        manifest = original(_ResolvedProjectRoot(root, config_relative), active_source_root=active_source_root)
+        manifest["project/" + config_relative] = manifest.pop("project/manuscript/config.yaml")
+        return manifest
+
+    _live_contract.source_manifest = resolved
+    try:
+        yield
+    finally:
+        _live_contract.source_manifest = original
+
+
+class ResolvedManuscriptLiveSession(LiveSession):
+    """Session that admits the manuscript config from the resolved source layout."""
+
+    def __init__(
+        self,
+        project_root: Path,
+        directory: Path,
+        settings: LiveSettings,
+        capabilities: list[str],
+        *,
+        active_source_root: Path | None = None,
+        config_relative: str | None = None,
+    ) -> None:
+        self.config_relative = config_relative or _resolved_manuscript_config(project_root)
+        with _resolved_config_manifest(Path(project_root), self.config_relative):
+            super().__init__(
+                project_root,
+                directory,
+                settings,
+                capabilities,
+                active_source_root=active_source_root,
+            )
+        self.receipt["resolved_manuscript_config"] = self.config_relative
+        write_json(self.directory / "receipt.json", self.receipt)
+
+    def finalize(self, status: str, *, issue: str | None = None) -> Path:
+        with _resolved_config_manifest(self.root, self.config_relative):
+            return super().finalize(status, issue=issue)
 
 
 def domain_paper(record: Any) -> Paper:
@@ -142,13 +222,19 @@ def run_live(
     crossref_endpoint: str = CROSSREF_URL,
     europepmc_endpoint: str = EUROPEPMC_URL,
 ) -> Path:
-    session = LiveSession(
-        project_root, directory, settings, CAPABILITIES, active_source_root=Path(__file__).absolute().parents[1]
+    config_relative = _resolved_manuscript_config(project_root)
+    session = ResolvedManuscriptLiveSession(
+        project_root,
+        directory,
+        settings,
+        CAPABILITIES,
+        active_source_root=Path(__file__).absolute().parents[1],
+        config_relative=config_relative,
     )
     generator = LocalGenerator(session, max_calls=2)
     try:
-        config_bytes = session.freeze_project_input_bytes("manuscript/config.yaml")
-        config_path = session.directory / "inputs/manuscript/config.yaml"
+        config_bytes = session.freeze_project_input_bytes(config_relative)
+        config_path = session.directory / "inputs" / config_relative
         require_valid_config(config_path, categories=("search_config", "hypothesis_config"), source_bytes=config_bytes)
         config = load_project_config(config_path, source_bytes=config_bytes)
         records = retrieve_crossref(session, config["search"]["query"], endpoint=crossref_endpoint)

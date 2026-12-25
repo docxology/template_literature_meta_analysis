@@ -11,10 +11,15 @@ from pathlib import Path
 import pytest
 from werkzeug.wrappers import Response
 
-from infrastructure.search.literature.live_contract import LiteratureFailed, LiveSession, LiveSettings
+from infrastructure.search.literature.live_contract import LiteratureFailed, LiveSettings
 from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.literature.corpus import Corpus
-from template_literature_meta_analysis.literature.live_acceptance import _validate_temporal_analysis, main, run_live
+from template_literature_meta_analysis.literature.live_acceptance import (
+    ResolvedManuscriptLiveSession,
+    _validate_temporal_analysis,
+    main,
+    run_live,
+)
 from template_literature_meta_analysis.literature.live_workflow import parse_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,11 +27,12 @@ DOI = "10.1000/controlled-meta"
 SOURCE = "We measured the clinical outcomes with a reproducible blinded protocol and reported every uncertainty. " * 4
 
 
-def copied_project(tmp_path):
+def copied_project(tmp_path, *, layout: str = "docs"):
     root = tmp_path / ROOT.name
     shutil.copytree(ROOT / "src", root / "src", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / "data", root / "data")
-    shutil.copytree(resolve_manuscript_dir(ROOT), root / "manuscript")
+    manuscript_relative = "docs/manuscript" if layout == "docs" else "manuscript"
+    shutil.copytree(resolve_manuscript_dir(ROOT), root / manuscript_relative)
     shutil.copy2(ROOT / "pyproject.toml", root / "pyproject.toml")
     return root
 
@@ -177,7 +183,9 @@ def test_real_controlled_live_producers_and_independent_analysis(tmp_path, https
         unsupported.update(growth_status="insufficient_years", cagr=None, mean_growth_rate=None, doubling_time=None)
         forgeries = [unsupported]
     for index, forged in enumerate(forgeries):
-        probe = LiveSession(root, Path(f"output/.pipeline/literature_acceptance/forged-temporal-{index}"), settings, [])
+        probe = ResolvedManuscriptLiveSession(
+            root, Path(f"output/.pipeline/literature_acceptance/forged-temporal-{index}"), settings, []
+        )
         target = probe.directory / "analysis/data/temporal_analysis.json"
         target.parent.mkdir(parents=True)
         target.write_text(json.dumps(forged))
@@ -319,3 +327,26 @@ def test_core_default_and_explicit_live_arguments(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["execution_mode"] == "core-reference"
     with pytest.raises(SystemExit):
         main(root, ["--mode", "live"])
+
+
+@pytest.mark.parametrize(
+    "layout,expected",
+    [
+        ("docs", "docs/manuscript/config.yaml"),
+        ("manuscript", "manuscript/config.yaml"),
+    ],
+)
+def test_session_admits_resolved_manuscript_config(tmp_path, layout, expected):
+    root = copied_project(tmp_path, layout=layout)
+    session = ResolvedManuscriptLiveSession(
+        root,
+        Path("output/.pipeline/literature_acceptance/resolved-config"),
+        LiveSettings("controlled", "http://127.0.0.1:11434"),
+        [],
+    )
+    receipt = json.loads((session.directory / "receipt.json").read_text())
+    assert receipt["resolved_manuscript_config"] == expected
+    assert f"project/{expected}" in receipt["source_manifest"]
+    if layout == "docs":
+        assert not (root / "manuscript").exists()
+        assert "project/manuscript/config.yaml" not in receipt["source_manifest"]

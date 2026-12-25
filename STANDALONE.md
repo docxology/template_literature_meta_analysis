@@ -65,7 +65,7 @@ rsync -a \
 
 ## Required Post-Fork Edits
 
-- Set the topic in `manuscript/config.yaml` → `project_config.search.term` and the
+- Set the topic in `docs/manuscript/config.yaml` → `project_config.search.term` and the
   `query` / `arxiv_queries` / `relevance_keywords` / `subfield_keywords` /
   `hypothesis_definitions` blocks for the new domain.
 - Update `CITATION.cff`, `.zenodo.json`, `codemeta.json`, and `pyproject.toml`

@@ -656,6 +656,26 @@ class TestVerifySourceQuote:
         elapsed = time.monotonic() - started
         assert elapsed < 1.0, f"verify_source_quote took {elapsed:.2f}s"
 
+    def test_near_verbatim_quote_at_end_of_large_fulltext(self) -> None:
+        """A close quote at the end of a 15,000-word common-word text still matches."""
+        import random
+
+        for seed in range(5):
+            rng = random.Random(seed)
+            vocab = [f"w{index}" for index in range(60)]
+            words = [rng.choice(vocab) for _ in range(15000)]
+            quote_words = [rng.choice(vocab) for _ in range(25)]
+            words[-25:] = quote_words
+            fulltext = " ".join(words)
+
+            near = list(quote_words)
+            near[3] = "edited"
+            near[12] = "edited"
+            assert verify_source_quote(" ".join(near), fulltext) is True
+
+            punctuated = ", ".join(quote_words)
+            assert verify_source_quote(punctuated, fulltext) is True
+
 
 class TestWeakComponentCoveragePhantomEdges:
     """Verify rc5 never exceeds 1.0 when edges reference phantom node ids."""

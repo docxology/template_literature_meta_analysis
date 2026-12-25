@@ -1,3 +1,7 @@
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-0-start-->
+```
+
 # Abstract
 
 Manual synthesis cannot keep pace with a fast-growing research literature, and ad-hoc
@@ -7,11 +11,13 @@ complete quantitative portrait of its literature. For this instance the term is
 **Modafinil**. The pipeline dispatches across 10 literature
 engines (arXiv, OpenAlex, Semantic Scholar, Crossref, PubMed, SovietRxiv, ChinaRxiv, Europe PMC, bioRxiv, and medRxiv), each degrading gracefully to a skipped source when an API
 key or the network is unavailable, then merges and de-duplicates records by a canonical
-identifier hierarchy (DOI $>$ arXiv ID $>$ Semantic Scholar ID $>$ OpenAlex ID $>$ title
-digest) into a corpus of $N = 2334$ records spanning 2000--2026
-(26 years). Records are classified into a configurable 6-bucket
+identifier hierarchy (DOI $>$ PMID $>$ arXiv ID $>$ Semantic Scholar ID $>$ OpenAlex ID $>$ title
+digest) into a retrieved corpus of $N = 2334$ records. Bibliometric analysis
+retains 2234 records. Of these, 2234
+have publication years from 2000 to 2026
+(26 years). The analyzed records are classified into a configurable 6-bucket
 subfield taxonomy (Clinical Sleep, Cognition, Pharmacology, Psychiatry, Safety, and Neuroscience); the largest subfield is **Clinical Sleep**
-(63.0\% of the classified corpus). The corpus grows at a compound annual
+(63.0\% of the classified corpus). The dated subset grows at a compound annual
 rate of 5.48\% (mean year-over-year growth 7.8\%, doubling time
 9.2 years), peaking in 2025 with 147 records.
 
@@ -22,7 +28,8 @@ citation-network analysis exposes the corpus's internal structure (8,623
 intra-corpus edges across 2234 nodes, 1416 communities,
 graph density 0.17\%). Of 38,489 total outgoing
 references, 22.4\% resolve to another record inside the corpus.
-Abstract coverage stands at 61.6\%, 24.6\% of records are open access, and
+Across the retrieved corpus, abstract coverage stands at 61.6\%,
+24.6\% of records are open access, and
 54.6\% have a direct PDF link. An optional,
 LLM-gated knowledge-graph stage scores the 6 hypotheses explored against
 the evidence. This run produced 21 publication-quality figures.
@@ -35,11 +42,19 @@ continuously re-runnable, evidence-bound syntheses for any topic.
 
 **Keywords:** modafinil, meta-analysis, literature retrieval, bibliometrics, record de-duplication, full-text mining, document embeddings, citation network, topic modeling, entity extraction, wakefulness, cognitive enhancement, reproducible research
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-0-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-1-start-->
+```
 
 # Introduction
 
@@ -68,9 +83,10 @@ The pipeline is designed around four research questions (RQs) that a researcher 
 the field would ask:
 
 1. **RQ1 — Field size and growth.** How large is the literature on Modafinil,
-   how fast is it growing, and when did it peak? The corpus of $N = 2334$
-   records spanning 2000--2026 answers this directly, with a compound
-   annual growth rate of 5.48\% and a peak in 2025.
+   how fast is it growing, and when did it peak? The analysis uses
+   $N = 2234$ dated records from 2000 to 2026.
+   Publication counts grew at a compound annual rate of 5.48\%
+   and peaked in 2025.
 
 2. **RQ2 — Subfield composition.** What sub-areas compose the literature, and what is
    their relative weight? A configurable 6-bucket taxonomy
@@ -123,11 +139,19 @@ the manuscript is part of the reproducible artifact rather than a separate hand-
 narrative. Every number, table, and figure reference in this document traces to a
 committed, regenerable file under `output/`.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-1-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-2-start-->
+```
 
 # Methods Overview
 
@@ -177,11 +201,11 @@ layouts), so re-running produces byte-identical outputs. A live run with engines
 enabled and credentials supplied replaces the seed corpus with real records — as in
 this instance, which retrieved 2334 live records. The template is
 domain-agnostic: the search term, query, keyword set, subfield taxonomy, and hypotheses
-all come from `manuscript/config.yaml`.
+all come from `docs/manuscript/config.yaml`.
 
 ## Configuration Surface
 
-A single `manuscript/config.yaml` controls:
+A single `docs/manuscript/config.yaml` controls:
 
 - **Search parameters**: term, query string, per-engine queries, relevance keywords,
   start year, max results, resume/clear behaviour
@@ -197,11 +221,19 @@ A single `manuscript/config.yaml` controls:
 - **Subfield taxonomy**: 6 buckets, each with a keyword list
 - **Paper metadata**: title, authors, DOI, keywords, license, repository URL
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-2-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-3-start-->
+```
 
 # Retrieval and De-duplication
 
@@ -254,29 +286,34 @@ paper intentionally does not reconstruct source-specific counts from the merged 
 
 ## Canonical Identifier Hierarchy
 
-Heterogeneous records are reconciled by a **canonical identifier hierarchy** —
-DOI $>$ arXiv ID $>$ Semantic Scholar ID $>$ OpenAlex ID $>$ a stable digest of the
-normalized title. When two records share a canonical identifier they are merged, keeping
-the version with the most complete metadata (a count of non-None optional fields). The
-DOI is normalized: case-folded, resolver-prefix stripped, so the same paper returned by
-two engines under case/format-variant DOIs merges. For this run, 2260 records
-carry DOIs, 923 carry OpenAlex IDs, and 1 carry arXiv
-IDs. The de-duplicated corpus for this run holds $N = 2334$ records published
-across 2000--2026.
+The pipeline ranks identifiers as DOI $>$ PMID $>$ arXiv ID $>$ Semantic Scholar
+ID $>$ OpenAlex ID, with a stable digest of the normalized title as a fallback.
+It strips DOI resolver prefixes and ignores case. For duplicate keys it keeps
+the record with the largest number of populated optional fields. Identifier
+counts were 2260 for DOI, 923 for OpenAlex and
+1 for arXiv. Retrieval yielded $N = 2334$ unique records. Of the
+2234 records in the analysis subset, 2234
+date from 2000 to 2026.
 
 ## Relevance Filtering
 
-After de-duplication, a relevance filter drops papers whose title and abstract contain
-none of the configured relevance keywords (modafinil, armodafinil, provigil, wakefulness, narcolepsy, cognitive enhancement, alertness, sleep deprivation, vigilance, eugeroic). Keywords are matched
-case-insensitively; an empty keyword list is treated as no filter to avoid silently
-wiping the corpus. A year filter then excludes papers published before the configured
-start year (2000).
+After deduplication, we match any keyword (modafinil, armodafinil, provigil, wakefulness, narcolepsy, cognitive enhancement, alertness, sleep deprivation, vigilance, eugeroic) in titles
+or abstracts, ignoring case. An empty list skips this step. The search applies
+its configured year cutoff. The bibliometric series starts in 2000.
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-3-end-->
+```
 
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-4-start-->
+```
 
 # Full Text, Language, and Embeddings
 
@@ -332,18 +369,28 @@ a PCA two-dimensional projection ((Figure pca embeddings)) that maps the topical
 geography of the literature, and a hierarchical clustering dendrogram
 ((Figure dendrogram)) that reveals the similarity structure of the document collection.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-4-end-->
+```
+
 
 
 ---
 
 
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-5-start-->
+```
+
 # Bibliometric and Temporal Analysis
 
-Descriptive statistics summarize the corpus along every available axis: counts by year,
-venue, and author; citation-count distributions; and author productivity. Temporal
-analysis fits the publication time series, reporting a compound annual growth rate of
-5.48\% across 2000--2026 (a span of 26 years), with
+Descriptive statistics summarize the analyzed subset of 2234
+records, rather than all 2334 retrieved records, along every available
+axis: counts by year, venue, and author; citation-count distributions; and author
+productivity. Temporal analysis uses the 2234 dated records to
+fit the publication time series, reporting a compound annual growth rate of
+5.48\% from 2000 to 2026 (26 years), with
 a mean year-over-year growth rate of 7.8\% and a doubling time of
 9.2 years. The peak publication year is 2025 with
 147 records.
@@ -358,8 +405,9 @@ $$
 
 where $N_{\text{start}}$ is the publication count in the first year (2000) and $N_{\text{end}}$
 is the count in the last year (2026). The mean year-over-year growth rate
-$\bar{g}$ is the arithmetic mean of annual ratios. The doubling time is
-$t_d = \ln(2) / \ln(1 + \text{CAGR})$. These metrics are stored in `temporal_analysis.json`
+$\bar{g}$ averages the relative changes between successive annual counts.
+When this mean is positive, the estimated doubling time is
+$t_d = \ln(2) / \ln(1 + \bar{g})$. These metrics are stored in `temporal_analysis.json`
 and injected into the manuscript at render time.
 
 ## Subfield Classification
@@ -382,11 +430,19 @@ The random seed is fixed at 42 for reproducibility. The reporting follows establ
 systematic-review practice [@page2021prisma], with every figure and statistic traceable to
 a committed artifact.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-5-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-6-start-->
+```
 
 # Optional Knowledge-Graph Layer
 
@@ -437,11 +493,19 @@ has run.
 
 The hypotheses explored in this instance are: H1 Wakefulness Efficacy; H2 Cognitive Enhancement; H3 Low Abuse Liability; H4 Dopaminergic Mechanism; H5 Off-label Psychiatric Utility; H6 Tolerability.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-6-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-7-start-->
+```
 
 # Visualization and Manuscript Injection
 
@@ -479,7 +543,7 @@ configuration change re-computes the values and re-targets the prose automatical
 
 The injection system computes variables from seven sources:
 
-1. `manuscript/config.yaml` — search term, engine roster, subfield taxonomy, hypotheses
+1. `docs/manuscript/config.yaml` — search term, engine roster, subfield taxonomy, hypotheses
 2. `corpus.jsonl` — corpus size
 3. `temporal_analysis.json` — year range, CAGR, peak year, doubling time
 4. `citation_network.json` — edges, nodes, density, communities, PageRank, hubs
@@ -487,11 +551,19 @@ The injection system computes variables from seven sources:
 6. `assertion_summary.json` — assertion counts and directions
 7. `hypothesis_scores.json` — per-hypothesis evidence scores
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-7-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-8-start-->
+```
 
 # Results: Hypotheses Explored
 
@@ -554,7 +626,11 @@ The six hypotheses frame the evidence landscape for Modafinil:
   acceptability relative to alternative wakefulness agents.
 
 <!-- FIGURE: hypothesis_dashboard.png -->
-![Hypothesis dashboard for Modafinil. The dashboard summarizes the evidence scores across the 6 configured hypotheses, showing the direction and magnitude of citation-weighted assertion evidence.](../figures/hypothesis_dashboard.png "Hypothesis Dashboard"){#fig:hypothesis_dashboard}
+![Hypothesis dashboard for Modafinil. The dashboard summarizes the evidence scores across the 6 configured hypotheses, showing the direction and magnitude of citation-weighted assertion evidence.](../output/figures/hypothesis_dashboard.png "Hypothesis Dashboard"){#fig:hypothesis_dashboard}
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-8-end-->
+```
 
 
 
@@ -562,26 +638,32 @@ The six hypotheses frame the evidence landscape for Modafinil:
 
 
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-9-start-->
+```
+
 # Results: Field Overview
 
-The de-duplicated corpus for **Modafinil** contains $N = 2334$
-records spanning 2000--2026 (26 years). Publication volume
+The de-duplicated retrieval corpus for **Modafinil** contains
+$N = 2334$ records. Of the 2234 analyzed records,
+2234 have publication years from 2000 to
+2026 (26 years). Publication volume in this dated subset
 grows at a compound annual rate of 5.48\% (mean year-over-year growth
 7.8\%, doubling time 9.2 years), peaking in 2025
-with 147 records that year. The growth curve is the first-order signal
-that the literature is active rather than dormant.
+with 147 records that year. The growth curve is a first-order
+descriptive summary of this retained analyzed subset. A field-wide estimate of
+research activity would require a separate live coverage audit.
 
 <!-- FIGURE: growth_curve.png -->
-![Publication growth curve for Modafinil. Annual publication counts (bars) and cumulative total (line) show sustained growth from 2000 through 2026, peaking in 2025.](../figures/growth_curve.png "Publication Growth Curve"){#fig:growth_curve}
+![Publication growth curve for Modafinil. Annual publication counts (bars) and cumulative total (line) summarize the retained dated subset from 2000 through 2026, with its largest annual count in 2025.](../output/figures/growth_curve.png "Publication Growth Curve"){#fig:growth_curve}
 
 ## RQ1: Field Size and Growth
 
-The temporal analysis reveals a literature that has grown steadily over 26
-years. The compound annual growth rate of 5.48\% means the corpus roughly doubles
-every 9.2 years — a pace that exceeds the general biomedical literature
-growth rate of approximately 4\% per year. The peak year 2025 with
-147 publications likely reflects both genuine research activity and the
-lag between publication and indexing in the source databases.
+Across 26 years, the compound annual growth rate was 5.48\%.
+The arithmetic mean of annual growth rates implies a doubling time of
+9.2 years under the configured retrieval and indexing conditions. The peak year 2025 contains
+147 retained records. That count may reflect both publication activity
+and source-indexing delays; a causal trend would require a separate live coverage audit.
 
 **Table 1. Top publication years.**
 
@@ -618,18 +700,18 @@ its use in narcolepsy, shift-work disorder, and obstructive sleep apnea.
 | Neuroscience | 49 | 2.2% |
 
 <!-- FIGURE: field_summary.png -->
-![Field summary dashboard for Modafinil. The dashboard combines corpus size, temporal range, subfield distribution, and key bibliometric indicators in a single overview panel.](../figures/field_summary.png "Field Summary"){#fig:field_summary}
+![Field summary dashboard for Modafinil. The dashboard combines corpus size, temporal range, subfield distribution, and key bibliometric indicators in a single overview panel.](../output/figures/field_summary.png "Field Summary"){#fig:field_summary}
 
 <!-- FIGURE: subfield_distribution.png -->
-![Subfield distribution for Modafinil. The 6-bucket taxonomy shows the relative weight of each configured sub-area, with Clinical Sleep dominant at 63.0\%.](../figures/subfield_distribution.png "Subfield Distribution"){#fig:subfield_distribution}
+![Subfield distribution for Modafinil. The 6-bucket taxonomy shows the relative weight of each configured sub-area, with Clinical Sleep dominant at 63.0\%.](../output/figures/subfield_distribution.png "Subfield Distribution"){#fig:subfield_distribution}
 
 <!-- FIGURE: subfield_timeline.png -->
-![Subfield timeline for Modafinil. Stacked annual publication counts by subfield show how each sub-area has evolved over time, revealing emerging and declining research threads.](../figures/subfield_timeline.png "Subfield Timeline"){#fig:subfield_timeline}
+![Subfield timeline for Modafinil. Stacked annual publication counts by subfield show how each sub-area has evolved over time, revealing emerging and declining research threads.](../output/figures/subfield_timeline.png "Subfield Timeline"){#fig:subfield_timeline}
 
 ## Identifier and Full-Text Coverage
 
-The corpus has strong identifier coverage: 2260 of 2334 records
-(97.2\%) carry DOIs, enabling robust cross-engine de-duplication.
+The retrieved corpus carries DOIs for 2260 of 2334 records,
+enabling robust cross-engine de-duplication.
 OpenAlex IDs are present for 923 records. Abstract coverage stands at
 61.6\% (1437 records), which limits the text analytics
 to that subset. Open access is confirmed for 24.6\% of records, and
@@ -637,12 +719,15 @@ to that subset. Open access is confirmed for 24.6\% of records, and
 
 ## Descriptive Bibliometrics
 
-The corpus spans 8152 unique authors across 2334 papers, yielding
+The analyzed subset spans 8152 unique authors across
+2234 papers, yielding
 a mean of 1.28 papers per author. Citation counts range from zero to
 1353 (mean 30.3, median 0.0), with a total of
-67,646 citations across the corpus. The Gini coefficient of citation
+67,646 citations across the analyzed subset. The Gini coefficient of citation
 concentration is 0.817, indicating a highly skewed distribution
 characteristic of scientific literature.
+
+\clearpage
 
 **Table 3. Citation count distribution.**
 
@@ -656,7 +741,9 @@ characteristic of scientific literature.
 | 500+ | 11 |
 
 <!-- FIGURE: citation_distribution.png -->
-![Citation distribution for Modafinil. The histogram shows the number of papers in each citation-count bucket, with the Gini coefficient annotated. The heavy-tailed distribution is characteristic of scientific citation networks.](../figures/citation_distribution.png "Citation Distribution"){#fig:citation_distribution}
+![Citation distribution for Modafinil. The histogram shows the number of papers in each citation-count bucket, with the Gini coefficient annotated. The heavy-tailed distribution is characteristic of scientific citation networks.](../output/figures/citation_distribution.png "Citation Distribution"){#fig:citation_distribution}
+
+\clearpage
 
 **Table 4. Top publication venues.**
 
@@ -674,7 +761,9 @@ characteristic of scientific literature.
 | American Journal of Psychiatry | 23 |
 
 <!-- FIGURE: top_venues.png -->
-![Top publication venues for Modafinil. The horizontal bar chart shows the 15 venues with the most papers in the corpus, revealing where the modafinil literature is published.](../figures/top_venues.png "Top Venues"){#fig:top_venues}
+![Top publication venues for Modafinil. The horizontal bar chart shows the leading venues by paper count in the analyzed subset, revealing where the modafinil literature is published.](../output/figures/top_venues.png "Top Venues"){#fig:top_venues}
+
+\clearpage
 
 **Table 5. Top authors by publication count.**
 
@@ -692,13 +781,21 @@ characteristic of scientific literature.
 | 10 | Jed Black | 14 |
 
 <!-- FIGURE: author_productivity.png -->
-![Author productivity for Modafinil. The horizontal bar chart shows the 20 authors with the most papers in the corpus, revealing the most prolific contributors to the modafinil literature.](../figures/author_productivity.png "Author Productivity"){#fig:author_productivity}
+![Author productivity for Modafinil. The horizontal bar chart shows the 20 authors with the most papers in the corpus, revealing the most prolific contributors to the modafinil literature.](../output/figures/author_productivity.png "Author Productivity"){#fig:author_productivity}
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-9-end-->
+```
 
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-10-start-->
+```
 
 # Results: Subfield Structure
 
@@ -741,11 +838,19 @@ without any change to the analysis code. The subfield assignment also feeds the 
 and citation analyses, allowing per-subfield growth and connectivity to be read off the
 same artifacts.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-10-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-11-start-->
+```
 
 # Results: Language, Topics, and Embeddings
 
@@ -778,7 +883,7 @@ hypersomnia). These topics cross-cut the keyword-based subfield taxonomy,
 revealing connections that the explicit classification does not capture.
 
 <!-- FIGURE: topic_term_bars.png -->
-![Topic-term bar charts for Modafinil. Each panel shows the top weighted terms for one of 5 NMF topics, with bar length proportional to the topic-term weight in the $\mathbf{H}$ matrix.](../figures/topic_term_bars.png "Topic-Term Weights"){#fig:topic_term_bars}
+![Topic-term bar charts for Modafinil. Each panel shows the top weighted terms for one of 5 NMF topics, with bar length proportional to the topic-term weight in the $\mathbf{H}$ matrix.](../output/figures/topic_term_bars.png "Topic-Term Weights"){#fig:topic_term_bars}
 
 ## Document Embeddings
 
@@ -788,10 +893,10 @@ vectors, so the derived similarity matrix, nearest-neighbour lists, clusters, an
 two-dimensional projection are all reproducible.
 
 <!-- FIGURE: pca_embeddings.png -->
-![PCA projection of document embeddings for Modafinil. Each point represents one document projected onto the first two principal components of the TF-IDF/SVD embedding. Colours indicate subfield assignment, showing how the topical geography relates to the keyword taxonomy.](../figures/pca_embeddings.png "PCA Embeddings"){#fig:pca_embeddings}
+![PCA projection of document embeddings for Modafinil. Each point represents one document projected onto the first two principal components of the TF-IDF/SVD embedding. Colours indicate subfield assignment, showing how the topical geography relates to the keyword taxonomy.](../output/figures/pca_embeddings.png "PCA Embeddings"){#fig:pca_embeddings}
 
 <!-- FIGURE: dendrogram.png -->
-![Hierarchical clustering dendrogram of subfield TF-IDF centroids. Leaves are the configured subfields; the tree shows the similarity structure between subfield centroid vectors.](../figures/dendrogram.png "Document Dendrogram"){#fig:dendrogram}
+![Hierarchical clustering dendrogram of subfield TF-IDF centroids. Leaves are the configured subfields; the tree shows the similarity structure between subfield centroid vectors.](../output/figures/dendrogram.png "Document Dendrogram"){#fig:dendrogram}
 
 ## Term Analysis
 
@@ -799,7 +904,7 @@ The TF-IDF term heatmap reveals which terms discriminate between subfields: term
 high between-subfield variance (rather than high global mean) are selected for display.
 
 <!-- FIGURE: term_heatmap.png -->
-![Term heatmap for Modafinil. Each cell shows the mean TF-IDF weight of a term within a subfield. Terms are selected by between-subfield variance to highlight discriminative vocabulary rather than globally frequent terms.](../figures/term_heatmap.png "Term Heatmap"){#fig:term_heatmap}
+![Term heatmap for Modafinil. Each cell shows the mean TF-IDF weight of a term within a subfield. Terms are selected by between-subfield variance to highlight discriminative vocabulary rather than globally frequent terms.](../output/figures/term_heatmap.png "Term Heatmap"){#fig:term_heatmap}
 
 ## Named Entity Analysis
 
@@ -828,7 +933,7 @@ vocabulary of the modafinil literature.
 | IH | 101 |
 
 <!-- FIGURE: entity_bar_chart.png -->
-![Top named entities for Modafinil. The horizontal bar chart shows the 20 most frequently extracted named entities from abstracts, revealing the dominant drugs, conditions, and concepts in the literature.](../figures/entity_bar_chart.png "Named Entities"){#fig:entity_bar_chart}
+![Top named entities for Modafinil. The horizontal bar chart shows the 20 most frequently extracted named entities from abstracts, revealing the dominant drugs, conditions, and concepts in the literature.](../output/figures/entity_bar_chart.png "Named Entities"){#fig:entity_bar_chart}
 
 **Table 5. Top keyphrases by TF-IDF score.**
 
@@ -861,34 +966,42 @@ reveal the most closely related works in the corpus.
 
 | Paper A | Paper B | Similarity |
 | --- | --- | --- |
-| doi:10.1176/appi.ajp.163.12.21 | doi:10.1176/ajp.2006.163.12.21 | 1.0000 |
-| doi:10.1176/ajp.2006.163.12.21 | doi:10.1176/appi.ajp.163.12.21 | 1.0000 |
-| doi:10.1345/aph.1h302 | doi:10.1136/bcr.08.2011.4652 | 0.9660 |
-| doi:10.4088/jcp.09m05900gry | doi:10.1186/s40345-015-0034-0 | 0.9566 |
-| doi:10.1111/bdi.12859 | doi:10.1111/acps.12712 | 0.9558 |
-| doi:10.1111/j.1360-0443.2008.0 | doi:10.1111/j.1465-3362.2012.0 | 0.9536 |
-| doi:10.1513/annalsats.202006-6 | doi:10.3760/cma.j.cn112147-202 | 0.9532 |
-| doi:10.1164/ajrccm.164.9.21030 | doi:10.1093/sleep/28.4.464 | 0.9513 |
-| doi:10.1093/sleep/28.4.464 | doi:10.1164/ajrccm.164.9.21030 | 0.9513 |
-| doi:10.1002/cncr.25083 | doi:10.1200/jco.2005.23.16_sup | 0.9507 |
+| `doi:10.1176/appi.ajp.163.12.2184` | `doi:10.1176/ajp.2006.163.12.2184` | 1.0000 |
+| `doi:10.1176/ajp.2006.163.12.2184` | `doi:10.1176/appi.ajp.163.12.2184` | 1.0000 |
+| `doi:10.1345/aph.1h302` | `doi:10.1136/bcr.08.2011.4652` | 0.9660 |
+| `doi:10.4088/jcp.09m05900gry` | `doi:10.1186/s40345-015-0034-0` | 0.9566 |
+| `doi:10.1111/bdi.12859` | `doi:10.1111/acps.12712` | 0.9558 |
+| `doi:10.1111/j.1360-0443.2008.02437.x` | `doi:10.1111/j.1465-3362.2012.00473.x` | 0.9536 |
+| `doi:10.1513/annalsats.202006-696fr` | `doi:10.3760/cma.j.cn112147-20241118-00681` | 0.9532 |
+| `doi:10.1164/ajrccm.164.9.2103032` | `doi:10.1093/sleep/28.4.464` | 0.9513 |
+| `doi:10.1093/sleep/28.4.464` | `doi:10.1164/ajrccm.164.9.2103032` | 0.9513 |
+| `doi:10.1002/cncr.25083` | `doi:10.1200/jco.2005.23.16_suppl.8012` | 0.9507 |
 
 <!-- FIGURE: similarity_heatmap.png -->
-![Document similarity for Modafinil. The horizontal bar chart shows the 15 most similar document pairs ranked by cosine similarity of their TF-IDF/SVD embeddings. High-similarity pairs share topical and lexical content.](../figures/similarity_heatmap.png "Similar Document Pairs"){#fig:similarity_heatmap}
+![Document similarity for Modafinil. The horizontal bar chart shows the 15 most similar document pairs ranked by cosine similarity of their TF-IDF/SVD embeddings. High-similarity pairs share topical and lexical content.](../output/figures/similarity_heatmap.png "Similar Document Pairs"){#fig:similarity_heatmap}
 
 <!-- FIGURE: word_cloud.png -->
-![Term cloud for Modafinil. Term sizes are proportional to their topic-term weights from the discovered topics, providing a visual summary of the dominant vocabulary.](../figures/word_cloud.png "Term Cloud"){#fig:word_cloud}
+![Term cloud for Modafinil. Term sizes are proportional to their topic-term weights from the discovered topics, providing a visual summary of the dominant vocabulary.](../output/figures/word_cloud.png "Term Cloud"){#fig:word_cloud}
 
 <!-- FIGURE: cooccurrence_matrix.png -->
-![Term co-occurrence matrix for Modafinil. Each cell shows the normalized co-occurrence frequency of two terms within the same document, revealing which concepts tend to appear together in the literature.](../figures/cooccurrence_matrix.png "Term Co-occurrence"){#fig:cooccurrence_matrix}
+![Term co-occurrence matrix for Modafinil. Each cell shows the normalized co-occurrence frequency of two terms within the same document, revealing which concepts tend to appear together in the literature.](../output/figures/cooccurrence_matrix.png "Term Co-occurrence"){#fig:cooccurrence_matrix}
 
 These embeddings support semantic retrieval over the corpus and the visual map of the
 literature's topical geography.
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-11-end-->
+```
 
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-12-start-->
+```
 
 # Results: Citation Network
 
@@ -951,10 +1064,10 @@ cited by other corpus members. Hub papers, which cite many other corpus members,
 integrative reviews or meta-analyses that connect disparate threads of the literature.
 
 <!-- FIGURE: citation_network.png -->
-![Citation network for Modafinil. Nodes represent papers; directed edges represent citation links. Node colours indicate community membership (1416 communities detected by modularity optimization). Layout uses a spring-based algorithm with a fixed seed for reproducibility.](../figures/citation_network.png "Citation Network"){#fig:citation_network}
+![Citation network for Modafinil. Nodes represent papers; directed edges represent citation links. Node colours indicate community membership (1416 communities detected by modularity optimization). Layout uses a spring-based algorithm with a fixed seed for reproducibility.](../output/figures/citation_network.png "Citation Network"){#fig:citation_network}
 
 <!-- FIGURE: degree_distribution.png -->
-![Degree distribution for the Modafinil citation network. The histogram shows the frequency of each in-degree value on a log-linear scale, revealing the heavy-tailed structure characteristic of citation networks.](../figures/degree_distribution.png "Degree Distribution"){#fig:degree_distribution}
+![Degree distribution for the Modafinil citation network. The histogram shows the frequency of each in-degree value on a log-linear scale, revealing the heavy-tailed structure characteristic of citation networks.](../output/figures/degree_distribution.png "Degree Distribution"){#fig:degree_distribution}
 
 The heavy-tailed degree distribution is characteristic of citation networks: a small
 number of highly-cited papers anchor the structure, while the long tail of low-degree
@@ -991,11 +1104,19 @@ communities in the citation network — their removal would fragment the graph i
 disconnected components. These bridging papers are often review articles or
 methodological papers that connect disparate research threads.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-12-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-13-start-->
+```
 
 # Results: Reproducibility Assessment
 
@@ -1039,11 +1160,19 @@ pipeline, or reference steps that were never themselves described). The two axes
 reported separately in Table 8 precisely so a low composite score can be diagnosed
 rather than treated as a single undifferentiated verdict.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-13-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-14-start-->
+```
 
 # Discussion
 
@@ -1068,7 +1197,7 @@ The committed analysis corpus is a bounded retrieval snapshot. It predates the
 deterministic per-engine retrieval report introduced by this template, so this paper
 does not attribute record counts or success/failure states to individual engines by
 reverse-engineering the merged corpus. New runs write those facts directly to
-`output/data/retrieval_report.json`; a resumed legacy snapshot is explicitly labelled
+`output/data/retrieval_report.json`; a resumed retained snapshot is explicitly labelled
 `resume_without_prior_retrieval_report` rather than being given invented provenance.
 
 The max-results cap of 1,000 per engine means the full literature is larger than the
@@ -1082,7 +1211,7 @@ increase runtime and API load.
 
 The small corpus under `data/fixtures/` is synthetic (reserved test DOIs and generated
 authors) and exists only for offline tests. It is not silently substituted for the
-tracked analysis corpus. A user who regenerates empirical findings must run retrieval,
+tracked analysis corpus. A user who regenerates research findings must run retrieval,
 analysis, figures, and manuscript injection together and retain the resulting corpus and
 retrieval report; fixture-only runs demonstrate machinery, not findings about
 modafinil.
@@ -1116,18 +1245,27 @@ Several limitations bound the interpretation of results:
 Each limitation is a configuration or dependency choice rather than a change to the core
 architecture.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-14-end-->
+```
+
 
 
 ---
 
 
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-15-start-->
+```
+
 # Conclusion
 
 We have presented a configurable, reproducible meta-analysis template that turns a single
 search term into a complete, evidence-bound portrait of its literature. Applied to
 **Modafinil**, it retrieved and de-duplicated 2334 records across
-10 engines (arXiv, OpenAlex, Semantic Scholar, Crossref, PubMed, SovietRxiv, ChinaRxiv, Europe PMC, bioRxiv, and medRxiv), classified them into 6 configurable
+10 engines (arXiv, OpenAlex, Semantic Scholar, Crossref, PubMed, SovietRxiv, ChinaRxiv, Europe PMC, bioRxiv, and medRxiv). Its analysis subset of
+2234 records was classified into 6 configurable
 subfields (with **Clinical Sleep** dominant at 63.0\%), extracted
 5 topics over a 500-feature vocabulary, computed
 reproducible document embeddings, mapped the citation network (2234 nodes,
@@ -1138,9 +1276,10 @@ reproducible document embeddings, mapped the citation network (2234 nodes,
 
 The analysis answers the four research questions posed in the introduction:
 
-1. **RQ1 (Growth)**: The modafinil literature spans 26 years
-   (2000--2026) and grows at a CAGR of 5.48\%, doubling every
-   9.2 years. The peak year 2025 produced 147
+1. For **RQ1 (Growth)**, the 2234 dated modafinil records
+   span 26 years, from 2000 to 2026. Publication counts
+   grew at a compound annual rate of 5.48\%. The mean year-over-year
+   growth rate implies a doubling time of 9.2 years. The peak year 2025 produced 147
    publications, indicating sustained and active research interest.
 
 2. **RQ2 (Subfields)**: The 6-bucket taxonomy reveals a multi-disciplinary
@@ -1171,16 +1310,24 @@ traceable to a regenerable artifact.
 
 This manuscript was generated from a live retrieval run using 10 engines.
 Every number, table, and figure in this document is injected from a committed artifact
-(`output/data/*.json`, `../figures/*.png`). Re-running the pipeline with the same
+(`output/data/*.json`, `output/figures/*.png`). Re-running the pipeline with the same
 configuration reproduces identical data outputs; the 21 figures are
 deterministic given fixed seeds, and the manuscript text is regenerated from the same
 template. No number in this document was typed by hand.
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-15-end-->
+```
 
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-16-start-->
+```
 
 # Appendix A: Tooling and Reproduction
 
@@ -1221,7 +1368,7 @@ uv run python scripts/09_export_bibliography.py
 
 ## Re-target to Another Topic
 
-Edit `manuscript/config.yaml` — `project_config.search.term`, `query`,
+Edit `docs/manuscript/config.yaml` — `project_config.search.term`, `query`,
 `relevance_keywords`, `subfield_keywords`, and `hypothesis_definitions` — then regenerate
 the seed corpus and re-run. No code changes are required; the manuscript re-targets
 through token injection.
@@ -1274,11 +1421,19 @@ Every stage is covered by a no-mocks test suite (real computation and
 - Visualization (headless figure generation, style config)
 - Manuscript variable computation and injection
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-16-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-17-start-->
+```
 
 # Appendix B: Technical Notes
 
@@ -1337,13 +1492,14 @@ $$
 $$
 
 where $N_{\text{start}}$ and $N_{\text{end}}$ are the publication counts in the first and
-last years of the corpus, respectively. The doubling time is
-$t_d = \ln(2) / \ln(1 + \text{CAGR})$. For this run: CAGR = 5.48\%, doubling time
-= 9.2 years.
+last years of the analysis, respectively. The compound annual growth rate is
+5.48\%. To estimate doubling time, the pipeline uses the arithmetic
+mean of annual growth rates $\bar{g}$. For a positive mean, the estimate is
+$t_d = \ln(2) / \ln(1 + \bar{g})$, or 9.2 years in this run.
 
 ## Configuration Surface
 
-A single `manuscript/config.yaml` controls the search term, per-engine query and keyword
+A single `docs/manuscript/config.yaml` controls the search term, per-engine query and keyword
 sets, engine enable toggles, subfield taxonomy, hypotheses, full-text and embedding
 options, and paper metadata. This run drew on 10 engines, a
 6-bucket taxonomy, and 6 hypotheses.
@@ -1367,11 +1523,19 @@ Intermediate and final outputs live under `output/` and are disposable and regen
 | `fulltext_assessment.json` | 06 | Abstract/OA/PDF coverage report |
 | `fulltext/fulltext_inventory.json` | 06 | Provider metadata, declared licenses, and local PDF SHA-256 checksums; no license is inferred from OA status |
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-17-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-18-start-->
+```
 
 # Appendix C: Accessibility and Provenance
 
@@ -1393,7 +1557,7 @@ an unresolved placeholder is a hard error, so the rendered manuscript can contai
 orphaned or stale figures. The configuration hash and artifact inventory bind the prose
 to the exact pipeline run that produced it. The provenance chain is:
 
-1. `manuscript/config.yaml` defines the search term, engines, taxonomy, and hypotheses
+1. `docs/manuscript/config.yaml` defines the search term, engines, taxonomy, and hypotheses
 2. `scripts/01_literature_search.py` retrieves records → `corpus.jsonl`
 3. `scripts/02_meta_analysis_pipeline.py` analyses the corpus → `*.json` data files
 4. `scripts/04_generate_figures.py` renders figures → `*.png` + `figure_registry.json`
@@ -1415,7 +1579,7 @@ principles:
   figures are standard PNG files.
 - **Interoperable**: The data model uses standard bibliographic fields (title, abstract,
   authors, DOI, year, venue); nanopublications are serialized as RDF/TriG.
-- **Reusable**: The entire pipeline is regenerable from `manuscript/config.yaml`;
+- **Reusable**: The entire pipeline is regenerable from `docs/manuscript/config.yaml`;
   re-running with the same configuration reproduces identical outputs.
 
 ## Honesty
@@ -1425,18 +1589,26 @@ fixture-derived numbers as empirical findings about modafinil. Live findings req
 a real retrieval run with regenerated artifacts — as produced in this instance, which
 retrieved 2334 real records from 10 live engines.
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-18-end-->
+```
+
 
 
 ---
 
 
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-19-start-->
+```
+
 # Glossary
 
 | Term | Meaning |
 | --- | --- |
 | **Record / Paper** | A single bibliographic entry with metadata and identifiers. |
-| **Canonical identifier** | The highest-priority available ID (DOI $>$ arXiv $>$ Semantic Scholar $>$ OpenAlex $>$ title digest) used for de-duplication and citation resolution. |
+| **Canonical identifier** | The highest-priority available ID (DOI $>$ PMID $>$ arXiv $>$ Semantic Scholar $>$ OpenAlex $>$ title digest) used for de-duplication and citation resolution. |
 | **Engine** | An independent literature source adapter (arXiv, OpenAlex, Semantic Scholar, Crossref, PubMed, SovietRxiv, ChinaRxiv, Europe PMC, bioRxiv, and medRxiv) with a uniform search interface and graceful skip-on-failure. |
 | **Subfield** | One of the 6 configurable keyword-defined buckets (Clinical Sleep, Cognition, Pharmacology, Psychiatry, Safety, and Neuroscience) into which records are classified. |
 | **Topic** | A latent theme from non-negative matrix factorization over the TF-IDF representation. |
@@ -1447,11 +1619,19 @@ retrieved 2334 real records from 10 live engines.
 | **CAGR** | Compound annual growth rate of publication volume (5.48\% for this corpus). |
 | **Living literature review** | A synthesis that can be re-executed as the field evolves, with every number regenerable. |
 
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-19-end-->
+```
+
 
 
 ---
 
 
+
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-20-start-->
+```
 
 # References
 
@@ -1459,12 +1639,6 @@ The bibliography is generated automatically during PDF compilation from `referen
 
 \bibliography{references}
 
-<!--
-References management notes:
-
-* Entries are maintained in `references.bib` (BibTeX format).
-* Each entry must include `title`, `author` (or `editor`), and `year`.
-* DOIs are preferred over URLs where available.
-* When adding a new citation, run the integrity sweep documented in `AGENTS.md`
-  to confirm a 1:1 match between cited keys and bibliography entries.
--->
+```{=html}
+<!--template-web-source-abf8c958b7292a56f5b4f37a9cfe8b8ac171c54fcb064c121eda48eb0b153d25-20-end-->
+```

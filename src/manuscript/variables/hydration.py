@@ -40,6 +40,48 @@ def _sanitize(text: str) -> str:
     return sanitize_machine_local_text(text)
 
 
+def _stale_hydration_members(destination: Path, current: set[str]) -> list[tuple[Path, str]]:
+    """Return prior-owned hydrated files that the current source no longer produces.
+
+    Only files bound by the previous ``hydration_manifest.json`` are eligible
+    for removal; unrelated files in ``output/manuscript/`` are never touched.
+    """
+    manifest_path = destination / "hydration_manifest.json"
+    if not manifest_path.exists():
+        return []
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"invalid hydration ownership manifest: {manifest_path}") from exc
+    if (
+        not isinstance(manifest, dict)
+        or set(manifest) != {"schema_version", "files"}
+        or manifest.get("schema_version") != _HYDRATION_SCHEMA
+        or not isinstance(manifest.get("files"), dict)
+    ):
+        raise ValueError("hydration ownership manifest is invalid")
+    stale: list[tuple[Path, str]] = []
+    for name, digest in manifest["files"].items():
+        if (
+            not isinstance(name, str)
+            or Path(name).name != name
+            or not isinstance(digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        ):
+            raise ValueError("hydration ownership manifest contains an invalid file binding")
+        if name in current:
+            continue
+        path = destination / name
+        if not path.exists():
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"stale hydrated member is not a regular file: {name}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"stale hydrated member was edited since the prior run: {name}")
+        stale.append((path, digest))
+    return stale
+
+
 def hydrate_resolved_manuscript_tree(
     project_root: Path,
     render: Callable[[str, str], str],
@@ -84,11 +126,17 @@ def hydrate_resolved_manuscript_tree(
             prepared[path.name] = _sanitize(text).encode("utf-8")
 
     if dry_run:
+        _stale_hydration_members(destination, set(prepared))
         return changed, injected
 
+    stale = _stale_hydration_members(destination, set(prepared))
     destination.mkdir(parents=True, exist_ok=True)
     for name, content in prepared.items():
         (destination / name).write_bytes(content)
+    for path, digest in stale:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"stale hydrated member changed before removal: {path.name}")
+        path.unlink()
     manifest = {
         "schema_version": _HYDRATION_SCHEMA,
         "files": {name: hashlib.sha256(content).hexdigest() for name, content in sorted(prepared.items())},

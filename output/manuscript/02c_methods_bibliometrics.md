@@ -1,9 +1,11 @@
 # Bibliometric and Temporal Analysis
 
-Descriptive statistics summarize the corpus along every available axis: counts by year,
-venue, and author; citation-count distributions; and author productivity. Temporal
-analysis fits the publication time series, reporting a compound annual growth rate of
-5.48\% across 2000--2026 (a span of 26 years), with
+Descriptive statistics summarize the analyzed subset of 2234
+records, rather than all 2334 retrieved records, along every available
+axis: counts by year, venue, and author; citation-count distributions; and author
+productivity. Temporal analysis uses the 2234 dated records to
+fit the publication time series, reporting a compound annual growth rate of
+5.48\% from 2000 to 2026 (26 years), with
 a mean year-over-year growth rate of 7.8\% and a doubling time of
 9.2 years. The peak publication year is 2025 with
 147 records.
@@ -18,8 +20,9 @@ $$
 
 where $N_{\text{start}}$ is the publication count in the first year (2000) and $N_{\text{end}}$
 is the count in the last year (2026). The mean year-over-year growth rate
-$\bar{g}$ is the arithmetic mean of annual ratios. The doubling time is
-$t_d = \ln(2) / \ln(1 + \text{CAGR})$. These metrics are stored in `temporal_analysis.json`
+$\bar{g}$ averages the relative changes between successive annual counts.
+When this mean is positive, the estimated doubling time is
+$t_d = \ln(2) / \ln(1 + \bar{g})$. These metrics are stored in `temporal_analysis.json`
 and injected into the manuscript at render time.
 
 ## Subfield Classification

@@ -671,3 +671,17 @@ def test_injection_supports_docs_manuscript_source(tmp_path: Path) -> None:
     assert rendered.read_text(encoding="utf-8") == "café grew 12.50%.\n"
     assert (output / "manuscript" / "hydration_manifest.json").is_file()
     assert json.loads((data / "manuscript_variables.json").read_bytes()) == compute_variables(output)
+
+    extra_source = manuscript / "03_extra.md"
+    extra_source.write_text("Extra {{SEARCH_TERM}} section.\n", encoding="utf-8")
+    invoke()
+    stale_rendered = output / "manuscript" / "03_extra.md"
+    assert stale_rendered.read_text(encoding="utf-8") == "Extra café section.\n"
+
+    unrelated = output / "manuscript" / "unrelated_notes.txt"
+    unrelated.write_text("keep me", encoding="utf-8")
+    extra_source.unlink()
+    invoke()
+    assert not stale_rendered.exists()
+    assert unrelated.read_text(encoding="utf-8") == "keep me"
+    assert rendered.read_text(encoding="utf-8") == "café grew 12.50%.\n"
