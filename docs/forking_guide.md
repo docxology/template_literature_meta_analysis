@@ -48,7 +48,7 @@ uv run python scripts/pipeline/stage_03_render.py --project working/my_review
 
 **⚠️ Confidentiality invariant.** The repo `.gitignore` tracks **only** the public
 canonical exemplars under `projects/templates/` (see
-[`../../../docs/_generated/active_projects.md`](../../../../docs/_generated/active_projects.md)).
+`docs/_generated/active_projects.md` (generated in the parent template monorepo)).
 Your fork under `projects/working/my_review/` is local-only and won't be pushed
 even with `git add -f` — `scripts/audit/check_tracked_all.py` blocks it in
 `pre-push-quick`. See the [repository confidentiality rules](https://github.com/docxology/template/blob/main/AGENTS.md#confidentiality-invariant-this-is-a-public-repo).
@@ -199,9 +199,9 @@ uv run python scripts/audit/check_template_drift.py
 ## Sibling exemplars
 
 If your work isn't a literature review, fork a closer sibling instead:
-[`template_code_project`](../../template_code_project) (code-centric, algorithm + analysis),
-[`template_prose_project`](../../template_prose_project) (prose review, no algorithm),
-or [`template_textbook`](../../template_textbook) (book-length manuscript).
+`template_code_project` (code-centric, algorithm + analysis),
+`template_prose_project` (prose review, no algorithm),
+or `template_textbook` (book-length manuscript).
 
 ## See also
 

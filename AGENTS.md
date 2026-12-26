@@ -63,7 +63,7 @@ Stage 01 (`01_literature_search.py`) is the live/network retrieval path. Use it 
 Prefer configured MCP connectors and direct retrieval API keys before Monid.
 The shared Monid gateway (`infrastructure/search/monid/`) covers web-search
 and data-endpoint gaps with wallet pricing — compare providers via
-[`infrastructure/search/monid/PRICING.md`](../../../infrastructure/search/monid/PRICING.md).
+`infrastructure/search/monid/PRICING.md`.
 This exemplar does not import Monid from `src/`; opt-in live use only with
 `MONID_API_KEY`. Manuscript-scale synthesis remains on the offline
 `deep_research` replay path (`scripts/08_deep_research_dispatch.py`).
