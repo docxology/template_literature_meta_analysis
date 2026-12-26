@@ -63,7 +63,7 @@ script. The Stage-01 command above provisions dependencies for monorepo work.
 
 Use MCP connectors and configured retrieval keys first. For uncovered endpoints,
 Monid (`infrastructure/search/monid/`) is infrastructure-only — pricing table:
-[`PRICING.md`](../../../../../infrastructure/search/monid/PRICING.md). Offline
+`infrastructure/search/monid/PRICING.md`. Offline
 `deep_research` replay (`scripts/08_deep_research_dispatch.py`) remains the
 exemplar's default long-form synthesis path.
 
@@ -72,4 +72,4 @@ exemplar's default long-form synthesis path.
 - Project contract: [`AGENTS.md`](../../../AGENTS.md)
 - README: [`README.md`](../../../README.md)
 - TODO: [`TODO.md`](../../../TODO.md)
-- Exemplar roster: [`projects/AGENTS.md`](../../../../../AGENTS.md)
+- Exemplar roster: `projects/AGENTS.md`

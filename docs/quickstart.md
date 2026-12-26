@@ -44,7 +44,7 @@ promoting skips to a pass.
 ```
 
 Actual retained collection facts are in the monorepo's
-[COUNTS](../../../../docs/_generated/COUNTS.md); this guide does not assert a run result.
+`docs/_generated/COUNTS.md` (generated in the parent template monorepo); this guide does not assert a run result.
 
 ## The Single Control Surface
 

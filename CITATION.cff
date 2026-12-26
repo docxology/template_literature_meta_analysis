@@ -25,4 +25,4 @@ message: If you use this software, please cite it using the metadata from this f
 repository-code: https://github.com/docxology/template_literature_meta_analysis
 title: A Living Meta-Analysis of the Modafinil Literature
 type: software
-version: 0.1.0
+version: "0.2.0"
