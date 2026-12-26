@@ -7,3 +7,5 @@ for auto-injecting real values into manuscript files.
 from .variables import compute_variables, inject_variables
 
 __all__ = ["compute_variables", "inject_variables"]
+
+__version__ = "0.2.0"

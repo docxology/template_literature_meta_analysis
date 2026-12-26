@@ -423,3 +423,8 @@ project_config:
       - "fmri"
       - "eeg"
       - "histamine"
+
+files:
+  - "standard_overview.md"
+  - "06_appendix_tooling.md"
+  - "99_references.md"

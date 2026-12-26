@@ -42,3 +42,5 @@ __all__ = [
     "plot_topic_term_bars",
     "plot_cooccurrence_matrix",
 ]
+
+__version__ = "0.2.0"

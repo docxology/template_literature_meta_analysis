@@ -32,3 +32,5 @@ __all__ = [
     "query_contradicting_papers",
     "count_triples_by_type",
 ]
+
+__version__ = "0.2.0"

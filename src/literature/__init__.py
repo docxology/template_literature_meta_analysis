@@ -23,3 +23,5 @@ __all__ = [
     "search_openalex",
     "get_work_by_doi",
 ]
+
+__version__ = "0.2.0"
