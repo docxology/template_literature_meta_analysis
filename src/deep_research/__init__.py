@@ -9,3 +9,5 @@ template exercises the real import surface without network access or API keys.
 from __future__ import annotations
 
 __all__ = ["deep_research_adapter"]
+
+__version__ = "0.2.0"

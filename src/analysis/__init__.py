@@ -30,3 +30,5 @@ __all__ = [
     "classify_paper",
     "classify_corpus",
 ]
+
+__version__ = "0.2.0"

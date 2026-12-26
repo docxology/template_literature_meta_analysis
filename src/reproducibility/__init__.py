@@ -27,3 +27,5 @@ __all__ = [
     "get_processed_paper_ids",
     "append_workflow_graphs",
 ]
+
+__version__ = "0.2.0"
