@@ -1,48 +1,19 @@
-# Optional Knowledge-Graph Layer
+# Historical Assertions and Configured Hypotheses
 
-An optional, **LLM-gated** stage lifts the corpus from bibliometrics to hypothesis-level
-evidence. For each record, a local language model (Ollama, default model `gemma3:4b`)
-extracts structured *assertions* — each encoding a direction (supports / contradicts /
-neutral), a confidence score, and a short natural-language justification — against the
-{{N_HYPOTHESES}} hypotheses declared in configuration. Assertions are serialized as
-RDF-compatible nanopublications [@kuhn2016decentralized] and scored by a
-citation-weighted evidence function.
+The optional knowledge-graph stage can store model assertions as
+nanopublications [@kuhn2016decentralized]. The offline analysis did not
+run that stage. The retained summary reports {{TOTAL_ASSERTIONS}} assertion
+rows. This count refers to rows, which can repeat a paper, carry zero
+weight or come from records outside the current analysis window.
 
-## Assertion Model
+The summary does not identify the exact model, prompt and claim wording
+for every row. The assertion file was outside the offline analysis inputs.
+A shared identifier cannot show that an earlier model evaluated the current
+claim or its comparator. For example, an observation about a mechanism
+alone cannot answer a comparative safety question.
 
-Each assertion $a$ encodes:
-
-- **Direction**: $\text{supports}$, $\text{contradicts}$, or $\text{neutral}$ with respect to a hypothesis $H$
-- **Confidence**: a score $c_a \in [0, 1]$ from the LLM
-- **Citation weight**: $\log(1 + n_{\text{cites}})$, where $n_{\text{cites}}$ is the
-  citation count of the asserting paper
-
-The evidence score for hypothesis $H$ is:
-
-$$
-\text{score}(H) = \frac{\sum_{a \in A(H)^+} c_a \cdot \log(1 + n_{\text{cites}}(a)) -
-\sum_{a \in A(H)^-} c_a \cdot \log(1 + n_{\text{cites}}(a))}
-{\sum_{a \in A(H)} c_a \cdot \log(1 + n_{\text{cites}}(a))}
-$$
-
-where $A(H)^+$ is the set of supporting assertions and $A(H)^-$ the contradicting ones.
-The score ranges from $-1$ (all evidence contradicts) to $+1$ (all evidence supports).
-
-## Incremental Extraction
-
-Assertion extraction is **incremental and resumable**: assertions are appended to
-`nanopublications.jsonl` at configurable checkpoint intervals (default: 50 papers). On
-restart, already-processed papers are skipped automatically, so a long extraction run
-that is interrupted can resume without re-processing. The `--clear-assertions` flag
-discards previous results for a fresh start.
-
-## Gating and Defaults
-
-This stage is optional and gated by language-model availability. With no language
-model configured, the hypothesis evidence scores read *pending*; with Ollama configured
-(as in this instance, with {{TOTAL_ASSERTIONS}} assertions extracted), scores are populated
-from citation-weighted assertion extraction. The hypotheses themselves — their names and
-scope — come from configuration and are reported regardless of whether the scoring stage
-has run.
-
-The hypotheses explored in this instance are: {{HYPOTHESIS_LIST}}.
+We withhold the scores, their time series and direction counts by hypothesis.
+Reuse would require reviewing the underlying assertions against each exact
+definition, establishing extraction provenance and reporting distinct papers
+and positive-weight rows for each score. We did not reassign assertions to
+other hypotheses.

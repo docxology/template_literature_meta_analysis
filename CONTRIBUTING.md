@@ -3,8 +3,8 @@
 ## Setup and checks
 
 1. Read the repository [AGENTS.md](AGENTS.md) and [README.md](README.md).
-2. Use the locked development environment documented there.
-3. Run the verification commands in [docs/verification.md](docs/verification.md): `python -m pytest -q`.
+2. [Prepare the standalone environment](STANDALONE.md#validation-commands) with the pinned platform wheel and development dependencies.
+3. Run the [local verification commands](docs/verification.md) on your commit and report the results, including any skips.
 4. Update [CHANGELOG.md](CHANGELOG.md), docs and tests with each change.
 
 ## Review expectations

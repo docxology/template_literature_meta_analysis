@@ -18,16 +18,20 @@ Additional locations are config-declared publication evidence; the central index
 
 ## Reproduce or retarget the project
 
-Use the [quickstart](quickstart.md) for native tests, the
-[rendering guide](rendering_pipeline.md) for an isolated publication build,
-and the [forking guide](forking_guide.md) to change the topic and release metadata.
+[Prepare the standalone environment](../STANDALONE.md#validation-commands)
+with the pinned platform wheel and development dependencies. Run the
+[local verification commands](verification.md) on the commit under review.
+Hosted Actions are disabled. The workflows describe checks whose execution
+requires separate evidence. See the [rendering guide](rendering_pipeline.md)
+for the monorepo build and the [forking guide](forking_guide.md) to retarget
+the project.
 
 ## Determinism & Offline Default
 
 The committed `data/fixtures/<term>_corpus.jsonl` is **synthetic** (reserved
-`10.5555/` test DOIs, generated authors) so CI and a fresh clone exercise the whole
-pipeline with no network and byte-identical outputs. Live retrieval replaces it with
-real records; only then may you cite real bibliometric findings.
+`10.5555/` test DOIs, generated authors). The fixture supports offline analysis
+after dependency preparation. The local checks do not establish byte-for-byte
+reproduction of all outputs or verify a live retrieval.
 
 ## What Not To Claim
 

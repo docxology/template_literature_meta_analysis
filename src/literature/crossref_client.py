@@ -25,14 +25,14 @@ from __future__ import annotations
 
 import html
 import logging
-import random
 import re
-import time
 from typing import Callable, Optional
 
 import requests
 
+from .http import request_with_retry
 from .models import Author, Paper
+from .search_result import SearchResult, page_total, response_json, response_object
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +41,6 @@ CROSSREF_API_URL = "https://api.crossref.org"
 
 # Pagination settings. Crossref permits up to 1000 rows per request.
 CROSSREF_PAGE_SIZE = 1000
-
-# Retry settings (mirrors openalex_client).
-MAX_RETRIES = 1
-RETRY_BASE_SECONDS = 10.0
 
 # Matches any XML/JATS tag, e.g. "<jats:p>" or "</jats:italic>".
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -148,12 +144,12 @@ def _first_str(value: object) -> Optional[str]:
         value: The raw field value (expected to be a list).
 
     Returns:
-        The first truthy string element, or None.
+        The first nonblank string, or None.
     """
     if isinstance(value, list):
         for element in value:
-            if element:
-                return str(element)
+            if isinstance(element, str) and element.strip():
+                return element
     return None
 
 
@@ -200,55 +196,6 @@ def _parse_crossref_work(item: dict) -> Paper:
     )
 
 
-def _request_with_retry(
-    http: requests.Session,
-    url: str,
-    params: dict,
-    max_retries: int = MAX_RETRIES,
-    delay_override: Optional[Callable[[float], None]] = None,
-) -> requests.Response:
-    """Make an HTTP GET request with bounded retry on transient HTTP errors.
-
-    Uses exponential backoff with jitter, matching the sibling clients.
-
-    Args:
-        http: requests.Session for the request.
-        url: URL to request.
-        params: Query parameters.
-        max_retries: Maximum number of retry attempts.
-        delay_override: Optional sleep function (test injection).
-
-    Returns:
-        Successful response object.
-
-    Raises:
-        requests.HTTPError: If a non-2xx status survives all retries.
-    """
-    sleep_fn = delay_override or time.sleep
-    response = None
-    for attempt in range(max_retries + 1):
-        response = http.get(url, params=params, timeout=30)
-        if response.status_code in (429, 500, 502, 503, 504):
-            wait = min(10.0, RETRY_BASE_SECONDS * (2**attempt) + random.uniform(0, 1))
-            logger.warning(
-                "Crossref HTTP %d (attempt %d/%d) — retrying in %.1fs",
-                response.status_code,
-                attempt + 1,
-                max_retries,
-                wait,
-            )
-            sleep_fn(wait)
-            continue
-        response.raise_for_status()
-        return response
-
-    # All retries exhausted: surface the last bad status as an error.
-    logger.error("Crossref retries exhausted after %d attempts", max_retries)
-    if response is not None:
-        response.raise_for_status()
-    raise requests.HTTPError("Crossref retries exhausted")  # pragma: no cover
-
-
 def search_crossref(
     query: str,
     *,
@@ -258,7 +205,7 @@ def search_crossref(
     rows_per_page: int = CROSSREF_PAGE_SIZE,
     session: Optional[requests.Session] = None,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+) -> SearchResult:
     """Search Crossref for works matching a free-text query.
 
     Pages through results with a fixed ``rows`` window and an advancing
@@ -284,16 +231,17 @@ def search_crossref(
         List of Paper objects (possibly empty).
     """
     http = session or requests.Session()
-    all_papers: list[Paper] = []
+    all_papers = SearchResult()
     works_url = f"{base_url}/works"
     window = max(1, min(rows_per_page, CROSSREF_PAGE_SIZE))
 
     try:
         offset = 0
+        total = None
         page_num = 0
 
-        while len(all_papers) < max_results:
-            page_size = min(window, max_results - len(all_papers))
+        while offset < max_results:
+            page_size = min(window, max_results - offset)
             page_num += 1
 
             params: dict = {
@@ -314,48 +262,35 @@ def search_crossref(
             )
 
             try:
-                response = _request_with_retry(
+                response = request_with_retry(
                     http,
+                    "GET",
                     works_url,
-                    params,
+                    params=params,
                     delay_override=delay_override,
+                    stats=all_papers.http,
                 )
-                payload = response.json()
-                # Parse inside the try so the "never raises" contract also covers
-                # any payload-shape surprise during extraction — not just the
-                # network/JSON-decode boundary.
-                message = payload.get("message", {}) if isinstance(payload, dict) else {}
-                items = message.get("items", []) if isinstance(message, dict) else []
-                page_papers = [_parse_crossref_work(item) for item in items if isinstance(item, dict)]
-            except (requests.RequestException, ValueError) as e:
-                # RequestException covers transport + retried HTTP errors;
-                # ValueError covers a malformed JSON body (requests'
-                # JSONDecodeError subclasses both). Either way: stop and return
-                # what we have rather than raising to the caller.
-                logger.warning("Crossref search stopped early: %s", e)
+                payload = response_object(response_json(response))
+                message = response_object(payload.get("message"))
+                items, received = all_papers.response_page(message, "items", page_size)
+                all_papers.collect(items, _parse_crossref_work)
+                total = page_total(message.get("total-results"), total)
+                offset += received
+                if received > page_size and (total is None or offset <= total):
+                    all_papers.truncate("overfull_page")
+                    break
+                if total is not None and offset >= total:
+                    if offset > total:
+                        all_papers.truncate("inconsistent_total")
+                    break
+                if received < page_size:
+                    if total is not None and offset < total:
+                        all_papers.truncate("short_page")
+                    break
+            except (requests.RequestException, ValueError, TypeError, AttributeError, LookupError) as exc:
+                all_papers.fail(exc)
+                logger.warning("Crossref search stopped early: %s", all_papers.detail)
                 break
-
-            if not page_papers:
-                logger.info(
-                    "Crossref page %d: no more results (total fetched: %d)",
-                    page_num,
-                    len(all_papers),
-                )
-                break
-
-            all_papers.extend(page_papers)
-            logger.info(
-                "Crossref page %d: fetched %d papers (total: %d)",
-                page_num,
-                len(page_papers),
-                len(all_papers),
-            )
-
-            if len(page_papers) < page_size:
-                logger.info("Crossref: received partial page, all results fetched")
-                break
-
-            offset += page_size
     finally:
         if session is None:
             http.close()
@@ -365,4 +300,4 @@ def search_crossref(
         len(all_papers),
         query[:80],
     )
-    return all_papers[:max_results]
+    return all_papers

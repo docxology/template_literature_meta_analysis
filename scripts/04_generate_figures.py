@@ -38,6 +38,10 @@ def parse_args() -> argparse.Namespace:
         default="INFO",
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
     )
+    parser.add_argument(
+        "--allow-partial", action="store_false", dest="require_complete",
+        help="Build diagnostic plots only. These cannot accompany the retained report.",
+    )
     parser.add_argument("--dpi", type=int, default=DEFAULT_DPI)
     return parser.parse_args()
 

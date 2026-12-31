@@ -1,0 +1,21 @@
+{
+  "schema": "retained-analysis/v2",
+  "config_sha256": "d73bbeccebe6ae942159f7f64219294d9ddb96556c490ed596cf020551a1a95f",
+  "recorded_config_sha256": "d4a8ab8c6a8a2911a1d88dd54fd78cf72c9f342e76b82eef5ebb16ab70bc8f15",
+  "data_sha256": {
+    "assertion_summary.json": "0b09296025d9513ebb83e33810304a4a23f2696da01a3bfe93a92372d738256f",
+    "corpus.jsonl": "3d3443a631bbd95516e62d8e8a73b9aaa4c4e8b13ece55c05fbaae19dc17e8de",
+    "fulltext_assessment.json": "c768b4518d8f91d8393cfd38685c7e87eaeb0d5ebc4e088021769fa58a56eed5",
+    "hypothesis_scores.json": "35751b17d8cf75c5c1d263a4f40f1cfd5307e1fbad204fe49f66d5897b641634",
+    "hypothesis_trends.json": "4b254e320bb15c77615a10d7a6a6558f70f9dce640ae5cc26d56d664db1f1d73",
+    "reproducibility_scores.json": "76435a5a79608b685b7d53219546658df164f74e60eb0da539a1ed2df251967f",
+    "reproducibility_summary.json": "89e1561616a88a2b58812a74f4000c4a3125e414ad102c3d6988b5eec446baed",
+    "retrieval_report.json": "79402faa675c07bf93e4f3abab207087f498aaee6d978869f69da92311bf0d74"
+  },
+  "analysis_options": {
+    "min_year": 2000,
+    "max_features": 500,
+    "n_topics": 5,
+    "seed": 42
+  }
+}

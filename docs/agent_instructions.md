@@ -4,7 +4,7 @@ Read this before modifying `template_literature_meta_analysis`.
 
 ## Rule 1: Config Owns Domain Policy
 
-`docs/manuscript/config.yaml` is the control surface for the review topic, query strings, enabled engines, relevance keywords, subfield taxonomy, and hypotheses. Retargeting from `modafinil` to another topic should primarily be a config and fixture-corpus change, not a source-code fork.
+`docs/manuscript/config.yaml` is the control surface for the review topic, query strings, enabled engines, relevance keywords, subfield taxonomy, and hypotheses. For a new topic, review the configuration, inputs and domain wording together.
 
 ## Rule 2: Scripts Stay Thin
 
@@ -18,9 +18,12 @@ Tests use real objects, real temporary files, and local HTTP servers through `py
 
 The committed `data/fixtures/modafinil_corpus.jsonl` is a synthetic offline fixture. It demonstrates the pipeline; it is not evidence about modafinil. Real claims require a live retrieval run and regenerated artifacts.
 
-## Rule 5: Output Is Disposable
+## Rule 5. Preserve historical output
 
-Never hand-edit `output/`. To change generated manuscript text, edit source manuscript sections, config, or `src/manuscript/variables/` and rerun `scripts/05_inject_variables.py`. To change figures or data, edit the relevant `src/` producer and rerun the stage.
+Use the [synthetic demonstration](quickstart.md#execute-the-offline-demonstration)
+to test the software. Follow the [retained procedure](rendering_pipeline.md#rebuild-the-retained-report)
+in a separate prepared project for manuscript work. Never hand-edit generated output.
+Keep the complete variable map private.
 
 ## Rule 6: Use Generated Facts
 
@@ -30,10 +33,9 @@ Live counts and coverage snapshots belong in `../../../../docs/_generated/COUNTS
 
 ```bash
 uv run pytest projects/templates/template_literature_meta_analysis/tests/   --cov=projects/templates/template_literature_meta_analysis/src --cov-fail-under=90 -q
-uv run python projects/templates/template_literature_meta_analysis/scripts/02_meta_analysis_pipeline.py
-uv run python projects/templates/template_literature_meta_analysis/scripts/04_generate_figures.py --dpi 300
-uv run python projects/templates/template_literature_meta_analysis/scripts/05_inject_variables.py
 ```
+
+For a demonstration, use the single project-local command in the quickstart.
 
 For docs/manifest changes, also run:
 

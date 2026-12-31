@@ -1,9 +1,6 @@
-# Setup and quickstart — Template Literature Meta-Analysis
+# Standalone setup
 
-Follow the installation and usage section in [README.md](../../README.md).
-
-```bash
-python -m pytest -q
-```
-
-See [docs/verification.md](../verification.md) for the full validation record.
+Use the [standalone installation instructions](../../STANDALONE.md#validation-commands)
+to prepare Python 3.14 or 3.15, the pinned platform wheel and the project’s
+`dev` extra. Then run the [local verification commands](../verification.md)
+from the checkout root.

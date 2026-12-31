@@ -1,19 +1,15 @@
 # Testing Philosophy
 
-The suite enforces the repository **no-mocks** rule: real code runs on real data,
-Introducing a prohibited mock framework is the forbidden seam that fails the check, keeping the suite behavioral.
-HTTP is served locally by `pytest-httpserver`, and file I/O uses real temp files.
-`src/` coverage is gated at **≥ 90 %** (the gate fails closed: a run collecting
-zero tests or below threshold hard-fails rather than passing silently). See [`../tests/PATTERNS.md`](../tests/PATTERNS.md)
-for the concrete per-boundary patterns.
+Use real code and data, local HTTP servers and temporary files. The
+[local coverage command](verification.md) fails on zero collection or
+coverage below 90% for `src/`. See [test patterns](../tests/PATTERNS.md)
+for examples.
 
 ## Why no mocks
 
-A mock asserts that you *called* something; this template asserts what the code
-*computed*. Bibliometric statistics, de-duplication, embeddings, and parsers all have
-checkable outputs, so every test binds to an independently derived expected value
-rather than a stubbed return. A green suite therefore means the math is right, not
-merely that the wiring was invoked.
+Check computed values against independently derived expectations for each
+fixture. The checks support claims about those cases. Scientific conclusions
+require separate assessment of the data and methods.
 
 ## What each layer tests
 
@@ -32,15 +28,14 @@ merely that the wiring was invoked.
 
 ## Determinism
 
-All randomness is seeded (`config.DEFAULT_SEED = 42`). The synthetic fixture corpus,
-NMF initialisation, and the embedding SVD/KMeans are reproducible, so re-running the
-offline pipeline produces byte-identical artifacts — the property the idempotency
-tests rely on.
+Tests compare synthetic corpora built with the same seed. Fixed seeds also
+help reproduce numerical analyses. Verify a full set of published artifacts
+by regenerating and comparing them in the recorded environment.
 
 ## Error paths
 
-Network clients and the figure runner degrade gracefully: a failed engine, malformed
-payload, or non-convergent graph algorithm is caught at a justified safety-net handler
-and turned into an empty/`skipped` result rather than an exception. Tests drive those
-paths with real fixtures (HTTP errors, malformed JSON/XML, empty corpora) — see the
-error-path tests in `tests/literature/` and `tests/analysis/`.
+The retrieval runner distinguishes successful empty searches, unattempted
+sources, failures and partial results. Tests use local HTTP responses for
+transport failures, malformed payloads, short pages and retries. They check
+both the saved corpus and the two retrieval reports. See the
+[runner tests](../tests/literature/test_search_runner_httpserver.py).

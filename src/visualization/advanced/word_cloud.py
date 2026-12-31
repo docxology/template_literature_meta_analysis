@@ -7,7 +7,6 @@ import logging
 import math
 from pathlib import Path
 
-from matplotlib import colormaps
 from matplotlib.transforms import Bbox
 
 import matplotlib
@@ -62,7 +61,7 @@ def plot_word_cloud(
             height=800,
             max_words=max_words,
             background_color="white",
-            colormap="cividis",
+            color_func=lambda *args, **kwargs: VIZ_CONFIG["palette"][0],
             prefer_horizontal=0.7,
             min_font_size=16,
             random_state=42,
@@ -97,13 +96,12 @@ def _pack_terms(ax, fig, word_weights: dict[str, float], *, max_words: int) -> N
     """
     items = sorted(word_weights.items(), key=lambda item: (-item[1], item[0]))[:max_words]
     heaviest = items[0][1] or 1.0
-    colormap = colormaps["cividis"]
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     placed: list[Bbox] = []
-    for index, (term, weight) in enumerate(items):
+    for term, weight in items:
         size = 16.0 + 38.0 * math.sqrt(max(weight, 0.0) / heaviest)
         for step in range(MAX_PLACEMENT_STEPS):
             radius = 0.004 * step
@@ -120,7 +118,7 @@ def _pack_terms(ax, fig, word_weights: dict[str, float], *, max_words: int) -> N
                 fontsize=size,
                 ha="center",
                 va="center",
-                color=colormap(index / max(len(items) - 1, 1)),
+                color=VIZ_CONFIG["palette"][0],
                 transform=ax.transAxes,
             )
             bounds = drawn.get_window_extent(renderer).transformed(ax.transAxes.inverted())

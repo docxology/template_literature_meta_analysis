@@ -27,12 +27,12 @@ modules and is imported by `scripts/02_meta_analysis_pipeline.py`.
 ## Key Algorithms
 
 ### Subfield classification priority
-Config `subfield_keywords` override the generic defaults; each configured bucket's
-priority comes from the prefix map in `subfield_registry.load_subfields_from_config`
-(`C`=1, `B`=2, `A1`=3, otherwise 4). With the bundled modafinil taxonomy all six
-buckets carry priority 4, so the classifier selects the bucket with the highest
-keyword-match count; papers with no keyword matches fall to the catch-all (the
-highest-priority bucket, first in definition order when tied).
+Config `subfield_keywords` overrides the built-in taxonomy. The matching
+`subfield_priorities` map uses positive integers, with lower ranks first.
+Absent ranks use legacy C/B/A1/A2 labels or declaration order. Equal ranks
+use the number of matching keywords and then the name. Only the built-in
+taxonomy declares a default. Configured taxonomies use `unclassified` for
+unmatched records.
 
 ### TF-IDF formula
 ```
@@ -54,9 +54,8 @@ The default `max_iter=200` is an upper bound, not the typical stopping point.
 
 ## Known Limitations
 
-- **Subfield classifier**: Papers using non-canonical vocabulary fall to the catch-all bucket
-  (with the bundled taxonomy, the first configured bucket). Consider an embedding-based
-  classifier for large future corpora.
+- **Subfield classifier**: Review unmatched records for vocabulary gaps before
+  interpreting the domain shares.
 - **Temporal CAGR**: Uses single-year endpoint counts; an incomplete current year (e.g. April 2026)
   will undercount that year's publications and deflate CAGR.
 - **Citation resolution**: Only ~22% of references resolve to corpus papers in the tracked

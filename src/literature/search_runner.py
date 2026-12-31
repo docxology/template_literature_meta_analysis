@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import logging
+import os
 import time
+from contextlib import suppress
 from pathlib import Path
-from typing import Callable, TypedDict
+from typing import Callable, Literal, TypedDict
+from urllib.parse import urlsplit
 
 from template_literature_meta_analysis.config import resolve_manuscript_dir
 from template_literature_meta_analysis.config_loader import load_search_config
@@ -16,7 +20,7 @@ from template_literature_meta_analysis.literature.corpus import Corpus
 from template_literature_meta_analysis.literature.http import build_politeness_receipt
 from template_literature_meta_analysis.literature.models import Paper
 from template_literature_meta_analysis.literature.engine_dispatch import dispatch_ordered
-from template_literature_meta_analysis.literature.query_router import QueryRouter
+from template_literature_meta_analysis.literature.query_router import QueryRouter, query_alternatives
 from template_literature_meta_analysis.literature.search_engines import (
     arxiv_search_fn as _arxiv_search_fn,
     biorxiv_search_fn as _biorxiv_search_fn,
@@ -27,13 +31,27 @@ from template_literature_meta_analysis.literature.search_engines import (
     semantic_scholar_search_fn as _semantic_scholar_search_fn,
     sovietrxiv_search_fn as _sovietrxiv_search_fn,
 )
+from template_literature_meta_analysis.literature.search_result import ErrorKind, SearchResult, TruncationReason
+
+_RUN_MANIFEST = "retrieval_run_manifest.json"
 
 
 class RetrievalObservation(TypedDict, total=False):
-    """Deterministic per-source provenance for one retrieval attempt."""
+    """Per-source provenance for a single query, including all pages and retries."""
 
     source: str
-    status: str
+    status: Literal["ok", "partial", "error", "skipped"]
+    outcome: Literal["complete", "empty", "degraded", "skipped"]
+    error_kind: ErrorKind | None
+    http_status: int | None
+    attempts: int | None
+    retry_after_seen: bool
+    retry_after_exceeded: bool
+    retry_exhausted: bool
+    truncated: bool
+    truncated_reason: TruncationReason | ErrorKind | None
+    elapsed_ms: int
+    returned_count: int
     fetched: int
     new_records: int
     duplicates: int
@@ -43,17 +61,61 @@ class RetrievalObservation(TypedDict, total=False):
     retries: int
 
 
+def _observation(
+    source: str,
+    result: SearchResult,
+    new_records: int,
+    elapsed: float,
+    *,
+    skipped: str | None = None,
+) -> RetrievalObservation:
+    """Use the same observed counters in the report and manifest."""
+    http = result.http
+    return {
+        "source": source,
+        "status": "skipped" if skipped is not None else result.status,
+        "outcome": "skipped" if skipped is not None else result.outcome,
+        "fetched": len(result),
+        "returned_count": len(result),
+        "new_records": new_records,
+        "duplicates": len(result) - new_records,
+        "detail": skipped if skipped is not None else result.detail,
+        "error_kind": result.error_kind,
+        "truncated": result.truncated_reason is not None,
+        "truncated_reason": result.truncated_reason,
+        "http_status": http.http_status,
+        # Legacy list-returning callables cannot attest how many requests they made.
+        "attempts": 0 if skipped is not None else http.attempts or None,
+        "retries": http.retries,
+        "rate_limit_hits": http.rate_limit_hits,
+        "retry_after_seen": http.retry_after_seen,
+        "retry_after_exceeded": http.retry_after_exceeded,
+        "retry_exhausted": http.retry_exhausted,
+        "elapsed_seconds": round(elapsed, 2),
+        "elapsed_ms": round(elapsed * 1000),
+    }
+
+
 def _record_skipped(observations: list[RetrievalObservation], source: str, detail: str) -> None:
-    observations.append(
-        {
-            "source": source,
-            "status": "skipped",
-            "fetched": 0,
-            "new_records": 0,
-            "duplicates": 0,
-            "detail": detail,
-        }
+    observations.append(_observation(source, SearchResult(), 0, 0.0, skipped=detail))
+
+
+def _receipt_scratch_paths(report: Path) -> tuple[Path, Path]:
+    manifest_path = report.with_name(_RUN_MANIFEST)
+    return (
+        report.with_suffix(report.suffix + ".tmp"),
+        manifest_path.with_suffix(manifest_path.suffix + ".tmp"),
     )
+
+
+def _check_receipt_scratch(report: Path) -> None:
+    """Refuse occupied scratch names, including dangling links, before changing the corpus."""
+    for scratch in _receipt_scratch_paths(report):
+        try:
+            scratch.lstat()
+        except FileNotFoundError:
+            continue
+        raise FileExistsError(errno.EEXIST, "Retrieval scratch path already occupied", str(scratch))
 
 
 def _write_retrieval_report(
@@ -65,47 +127,61 @@ def _write_retrieval_report(
     run_mode: str,
     observations: list[RetrievalObservation],
     route: dict[str, object] | None = None,
+    wait_mode: Literal["normal", "simulated_loopback", "not_attempted"] = "not_attempted",
 ) -> Path:
-    """Persist a timestamp-free retrieval report suitable for exact replay checks."""
+    """Persist timestamp-free receipts sharing the same duration measurements."""
     payload = {
         "schema_version": "template-literature-retrieval-report-v1",
         "query": query,
         "max_results_per_engine": max_results,
         "corpus_records": corpus_records,
         "run_mode": run_mode,
+        "wait_mode": wait_mode,
         "route": route or {},
         "engines": observations,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    temporary, manifest_temporary = _receipt_scratch_paths(path)
     manifest = {
         "schema_version": "template-literature-retrieval-run-manifest-v1",
         "query": query,
         "max_results_per_engine": max_results,
         "corpus_records": corpus_records,
         "run_mode": run_mode,
+        "wait_mode": wait_mode,
         "route": route or {},
-        "politeness": build_politeness_receipt(timeout_seconds=30.0, max_retries=3),
+        "politeness": build_politeness_receipt(timeout_seconds=30.0),
         "engines": [
-            {
-                "source": observation.get("source", ""),
-                "status": observation.get("status", ""),
-                "fetched": int(observation.get("fetched", 0) or 0),
-                "new_records": int(observation.get("new_records", 0) or 0),
-                "duplicates": int(observation.get("duplicates", 0) or 0),
-                "detail": observation.get("detail", ""),
-                "rate_limit_hits": int(observation.get("rate_limit_hits", 0) or 0),
-                "retries": int(observation.get("retries", 0) or 0),
-            }
+            {key: value for key, value in observation.items() if key != "elapsed_seconds"}
             for observation in observations
         ],
     }
-    manifest_path = path.with_name("retrieval_run_manifest.json")
-    manifest_temporary = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
-    manifest_temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    manifest_temporary.replace(manifest_path)
+    manifest_path = path.with_name(_RUN_MANIFEST)
+
+    # Validate both documents before replacing either prior receipt.
+    def encode(document: dict) -> bytes:
+        text = json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        return (text + "\n").encode("utf-8")
+
+    report_bytes, manifest_bytes = encode(payload), encode(manifest)
+    # A previous interruption may have left either scratch name occupied.
+    # Prepare both exclusively and clean up only files created by this call.
+    pending: dict[Path, os.stat_result] = {}
+    try:
+        for scratch, content in ((temporary, report_bytes), (manifest_temporary, manifest_bytes)):
+            with scratch.open("xb") as stream:
+                pending[scratch] = os.fstat(stream.fileno())
+                stream.write(content)
+        for scratch, target in ((temporary, path), (manifest_temporary, manifest_path)):
+            if not os.path.samestat(pending[scratch], scratch.lstat()):
+                raise FileExistsError(f"Retrieval scratch file changed: {scratch.name}")
+            scratch.replace(target)
+            del pending[scratch]
+    finally:
+        for scratch, identity in pending.items():
+            with suppress(FileNotFoundError):
+                if os.path.samestat(identity, scratch.lstat()):
+                    scratch.unlink()
     return path
 
 
@@ -120,70 +196,76 @@ def search_source(
     observations: list[RetrievalObservation] | None = None,
 ) -> str | None:
     """Search one API source and merge papers into *corpus*."""
+    if max_results <= 0:
+        if observations is not None:
+            _record_skipped(observations, source_name, "non_positive_limit")
+        return None
     t0 = time.monotonic()
+    result = SearchResult()
+    before_count = len(corpus)
+    merged = 0
     try:
         logger.info("Searching %s for: %s (max %d)", source_name, query[:80], max_results)
         papers = search_fn(query, max_results=max_results)
-        before_count = len(corpus)
-        for paper in papers:
+        if isinstance(papers, SearchResult):
+            result = papers
+        else:
+            result.collect(papers, lambda paper: paper)
+        for paper in result:
             corpus.add(paper)
-        new_papers = len(corpus) - before_count
-        duplicates = len(papers) - new_papers
-        elapsed = time.monotonic() - t0
-        logger.info(
-            "  %s: %d fetched, %d new, %d duplicates (%.1fs)",
-            source_name,
-            len(papers),
-            new_papers,
-            duplicates,
-            elapsed,
-        )
-        if observations is not None:
-            observations.append(
-                {
-                    "source": source_name,
-                    "status": "ok",
-                    "fetched": len(papers),
-                    "new_records": new_papers,
-                    "duplicates": duplicates,
-                    "detail": "",
-                    "elapsed_seconds": round(elapsed, 2),
-                }
-            )
-        return f"{source_name} ({len(papers)} papers, {new_papers} new)"
-    except Exception as exc:  # noqa: BLE001 -- safety net: one engine failing must not abort multi-engine dispatch
-        elapsed = time.monotonic() - t0
-        logger.error("  %s search failed after %.1fs: %s", source_name, elapsed, exc)
-        if observations is not None:
-            observations.append(
-                {
-                    "source": source_name,
-                    "status": "error",
-                    "fetched": 0,
-                    "new_records": 0,
-                    "duplicates": 0,
-                    "detail": type(exc).__name__,
-                    "elapsed_seconds": round(elapsed, 2),
-                }
-            )
+            merged += 1
+    except Exception as exc:  # noqa: BLE001 -- keep each engine failure local
+        # Only the prefix actually merged can contribute new records or duplicates.
+        failed = SearchResult()
+        failed.http = result.http
+        failed.extend(result[:merged])
+        failed.fail(exc)
+        result = failed
+        logger.error("  %s search failed: %s", source_name, result.detail)
+
+    elapsed = time.monotonic() - t0
+    new_papers = len(corpus) - before_count
+    logger.info(
+        "  %s (%s): %d fetched, %d new, %d duplicates (%.1fs)",
+        source_name,
+        result.status,
+        len(result),
+        new_papers,
+        len(result) - new_papers,
+        elapsed,
+    )
+    if observations is not None:
+        observations.append(_observation(source_name, result, new_papers, elapsed))
+    if result.status == "error":
         return None
+    suffix = ", partial" if result.status == "partial" else ""
+    return f"{source_name} ({len(result)} papers, {new_papers} new{suffix})"
 
 
 def apply_relevance_filter(
     corpus: Corpus,
     keywords: list[str],
     logger: logging.Logger,
+    *,
+    fallback_query: str | None = None,
 ) -> None:
     """Drop papers whose title+abstract lack any *keywords*.
 
     Keywords are matched case-insensitively: the paper text is lower-cased AND so
     are the keywords, so a configured keyword like ``"ADHD"`` or ``"Sleep
-    Deprivation"`` matches rather than silently excluding every paper. An empty
-    keyword list is treated as "no filter" (a guard against silently wiping the
-    whole corpus, since ``any()`` over an empty list is ``False``).
+    Deprivation"`` matches regardless of case. With no keyword list the
+    runner may supply the original query as a fallback. Without either
+    source, leave the corpus unchanged.
     """
-    norm_keywords = [kw.lower() for kw in keywords if kw and kw.strip()]
-    if not norm_keywords:
+    alternatives = [[kw.lower()] for kw in keywords if kw and kw.strip()]
+    if not keywords and fallback_query:
+        # A Boolean query is not itself a literal relevance keyword.
+        groups = query_alternatives(fallback_query)
+        if len(groups) > 1 or '"' in fallback_query or " AND " in fallback_query.upper():
+            alternatives = groups
+        else:
+            alternatives = [[" ".join(fallback_query.lower().split())]]
+    if not alternatives:
         logger.warning(
             "Relevance filter: no usable keywords configured — skipping filter "
             "(all %d papers retained) to avoid silently emptying the corpus.",
@@ -195,7 +277,9 @@ def apply_relevance_filter(
     to_remove: list[str] = []
     for paper in corpus.papers:
         text = (paper.title + " " + paper.abstract).lower()
-        if not any(kw in text for kw in norm_keywords):
+        if fallback_query and not keywords:
+            text = " ".join(text.split())
+        if not any(all(term in text for term in group) for group in alternatives):
             to_remove.append(paper.canonical_id)
     for cid in to_remove:
         corpus.remove(cid)
@@ -211,8 +295,18 @@ def apply_relevance_filter(
             "Relevance filter removed ALL %d papers — check that relevance_keywords "
             "(%s) actually occur in the retrieved corpus.",
             pre_filter,
-            norm_keywords,
+            alternatives,
         )
+
+
+def _loopback_endpoint(url: str) -> bool:
+    """Simulate waits only for explicit HTTP fixtures on the local host."""
+    parsed = urlsplit(url)
+    return (
+        parsed.scheme in {"http", "https"}
+        and parsed.username is None
+        and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    )
 
 
 def run_literature_search(
@@ -232,8 +326,8 @@ def run_literature_search(
 ) -> Path:
     """Execute literature search; return path to saved corpus JSONL.
 
-    Optional ``*_base_url`` kwargs wire pytest-httpserver endpoints into API
-    clients without changing production defaults.
+    With any supplied URL, dispatch only explicitly supplied endpoints.
+    Both PubMed URLs are required. Only all-loopback fixtures skip waits.
     """
     logger = logging.getLogger("literature_search")
     config_path = Path(args.config) if args.config else resolve_manuscript_dir(project_root) / "config.yaml"
@@ -284,8 +378,31 @@ def run_literature_search(
     # template fully domain-agnostic — no hardcoded default queries are needed.
     if not arxiv_queries and getattr(args, "query", None):
         arxiv_queries = [f'all:"{args.query}"']
-    if not relevance_keywords and getattr(args, "query", None):
-        relevance_keywords = [str(args.query).lower()]
+
+    # Reject malformed caller text before clearing any retained files or dispatching.
+    for text in (args.query, *arxiv_queries, *relevance_keywords):
+        text.encode("utf-8")
+
+    injected = [
+        url
+        for url in (
+            arxiv_base_url,
+            semantic_scholar_base_url,
+            openalex_base_url,
+            crossref_base_url,
+            pubmed_esearch_url,
+            pubmed_efetch_url,
+            sovietrxiv_base_url,
+            chinarxiv_base_url,
+            europepmc_base_url,
+            biorxiv_base_url,
+        )
+        if url is not None
+    ]
+
+    if any(not url.strip() for url in injected):
+        raise ValueError("An injected search endpoint cannot be empty")
+    fast_api = bool(injected) and all(_loopback_endpoint(url) for url in injected)
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -295,20 +412,25 @@ def run_literature_search(
     retrieval_report_path = data_dir / "retrieval_report.json"
     observations: list[RetrievalObservation] = []
 
-    if args.clear_corpus and corpus_path.exists():
-        corpus_path.unlink()
-        logger.info("Cleared existing corpus: %s", corpus_path)
-
-    if args.resume and corpus_path.exists():
+    loaded_resume = False
+    if args.resume and not args.clear_corpus and corpus_path.exists():
         corpus = Corpus.load(corpus_path)
         logger.info("Resumed existing corpus with %d papers from %s", len(corpus), corpus_path)
-        if len(corpus) > 0 and not args.clear_corpus:
+        if len(corpus) > 0:
             logger.info(
                 "Corpus already populated (%d papers) — skipping network searches.",
                 len(corpus),
             )
-            corpus.save(corpus_path)
-            if not retrieval_report_path.exists():
+            # Loading a Paper drops unknown fields, including fixture provenance.
+            # A no-search resume must leave the original JSONL untouched.
+            # A report alone is a valid historical record. The writer replaces
+            # both receipts, so use it only when neither name is occupied.
+            if not retrieval_report_path.exists(follow_symlinks=False):
+                if (data_dir / _RUN_MANIFEST).exists(follow_symlinks=False):
+                    raise FileExistsError(
+                        f"Cannot resume with {_RUN_MANIFEST} alone. Preserve this run and "
+                        "restore its matching retrieval_report.json before retrying."
+                    )
                 _write_retrieval_report(
                     retrieval_report_path,
                     query=str(args.query),
@@ -319,26 +441,19 @@ def run_literature_search(
                 )
             print(str(corpus_path))
             return corpus_path
-    else:
+        loaded_resume = True
+
+    # A populated resume with a report needs no scratch files. Every remaining
+    # path clears, dispatches or saves, so refuse occupied scratch names first.
+    _check_receipt_scratch(retrieval_report_path)
+    if args.clear_corpus and corpus_path.exists():
+        corpus_path.unlink()
+        logger.info("Cleared existing corpus: %s", corpus_path)
+    if not loaded_resume:
         corpus = Corpus()
 
     sources_searched: list[str] = []
     pipeline_start = time.monotonic()
-
-    fast_api = any(
-        url is not None
-        for url in (
-            arxiv_base_url,
-            semantic_scholar_base_url,
-            openalex_base_url,
-            crossref_base_url,
-            pubmed_esearch_url,
-            sovietrxiv_base_url,
-            chinarxiv_base_url,
-            europepmc_base_url,
-            biorxiv_base_url,
-        )
-    )
 
     route = QueryRouter().route(
         args.query,
@@ -367,6 +482,9 @@ def run_literature_search(
         if args.skip_arxiv or not engines.get("arxiv", True):
             _record_skipped(observations, "arXiv", "disabled")
             return
+        if arxiv_base_url is None and injected:
+            _record_skipped(observations, "arXiv", "not_injected_in_hermetic_run")
+            return
         arxiv_search = _arxiv_search_fn(arxiv_base_url, fast=fast_api)
         arxiv_total_before = len(corpus)
         for i, arxiv_query in enumerate(arxiv_queries, 1):
@@ -393,6 +511,9 @@ def run_literature_search(
         if args.skip_s2 or not engines.get("semantic_scholar", True):
             _record_skipped(observations, "Semantic Scholar", "disabled")
             return
+        if semantic_scholar_base_url is None and injected:
+            _record_skipped(observations, "Semantic Scholar", "not_injected_in_hermetic_run")
+            return
         s2_search = _semantic_scholar_search_fn(semantic_scholar_base_url, fast=fast_api)
         result = search_source(
             "Semantic Scholar",
@@ -411,6 +532,9 @@ def run_literature_search(
         if args.skip_openalex or not engines.get("openalex", True):
             _record_skipped(observations, "OpenAlex", "disabled")
             return
+        if openalex_base_url is None and injected:
+            _record_skipped(observations, "OpenAlex", "not_injected_in_hermetic_run")
+            return
         openalex_search = _openalex_search_fn(openalex_base_url, fast=fast_api)
         result = search_source(
             "OpenAlex",
@@ -427,7 +551,7 @@ def run_literature_search(
     def run_crossref() -> None:
         """Run crossref."""
         crossref_on = engines.get("crossref", True) and not getattr(args, "skip_crossref", False)
-        if not crossref_on or (crossref_base_url is None and fast_api):
+        if not crossref_on or (crossref_base_url is None and injected):
             _record_skipped(
                 observations,
                 "Crossref",
@@ -450,7 +574,7 @@ def run_literature_search(
     def run_pubmed() -> None:
         """Run pubmed."""
         pubmed_on = engines.get("pubmed", True) and not getattr(args, "skip_pubmed", False)
-        if not pubmed_on or (pubmed_esearch_url is None and fast_api):
+        if not pubmed_on or (injected and (pubmed_esearch_url is None or pubmed_efetch_url is None)):
             _record_skipped(
                 observations,
                 "PubMed",
@@ -476,7 +600,7 @@ def run_literature_search(
         if not engines.get("sovietrxiv", True) or getattr(args, "skip_sovietrxiv", False):
             _record_skipped(observations, "SovietRxiv", "disabled")
             return
-        if sovietrxiv_base_url is None and fast_api:
+        if sovietrxiv_base_url is None and injected:
             _record_skipped(observations, "SovietRxiv", "not_injected_in_hermetic_run")
             return
         sovietrxiv_email = sovietrxiv_cfg.get("api_email") if isinstance(sovietrxiv_cfg, dict) else None
@@ -505,7 +629,7 @@ def run_literature_search(
         if not engines.get("chinarxiv", True) or getattr(args, "skip_chinarxiv", False):
             _record_skipped(observations, "ChinaRxiv", "disabled")
             return
-        if chinarxiv_base_url is None and fast_api:
+        if chinarxiv_base_url is None and injected:
             _record_skipped(observations, "ChinaRxiv", "not_injected_in_hermetic_run")
             return
         chinarxiv_email = chinarxiv_cfg.get("api_email") if isinstance(chinarxiv_cfg, dict) else None
@@ -530,7 +654,7 @@ def run_literature_search(
     def run_europepmc() -> None:
         """Run europepmc."""
         europepmc_on = engines.get("europepmc", True) and not getattr(args, "skip_europepmc", False)
-        if not europepmc_on or (europepmc_base_url is None and fast_api):
+        if not europepmc_on or (europepmc_base_url is None and injected):
             _record_skipped(
                 observations,
                 "Europe PMC",
@@ -553,7 +677,7 @@ def run_literature_search(
     def run_biorxiv() -> None:
         """Run biorxiv."""
         biorxiv_on = engines.get("biorxiv", True) and not getattr(args, "skip_biorxiv", False)
-        if not biorxiv_on or (biorxiv_base_url is None and fast_api):
+        if not biorxiv_on or (biorxiv_base_url is None and injected):
             _record_skipped(
                 observations,
                 "bioRxiv",
@@ -577,7 +701,7 @@ def run_literature_search(
         """Run medRxiv as a distinct provenance-bearing preprint source."""
         skip_medrxiv = getattr(args, "skip_medrxiv", getattr(args, "skip_biorxiv", False))
         medrxiv_on = engines.get("medrxiv", True) and not skip_medrxiv
-        if not medrxiv_on or (biorxiv_base_url is None and fast_api):
+        if not medrxiv_on or (biorxiv_base_url is None and injected):
             _record_skipped(
                 observations,
                 "medRxiv",
@@ -616,7 +740,7 @@ def run_literature_search(
 
     dispatch_ordered(route.source_order, source_runners)
 
-    apply_relevance_filter(corpus, relevance_keywords, logger)
+    apply_relevance_filter(corpus, relevance_keywords, logger, fallback_query=args.query)
 
     if args.start_year is not None:
         pre_year = len(corpus)
@@ -646,6 +770,7 @@ def run_literature_search(
         max_results=int(args.max_results),
         corpus_records=len(corpus),
         run_mode="retrieval",
+        wait_mode="simulated_loopback" if fast_api else "normal",
         observations=observations,
         route={
             "query_type": route.query_type,

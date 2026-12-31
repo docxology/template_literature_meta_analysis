@@ -25,12 +25,12 @@ def plot_pca_embeddings(
     *,
     n_loading_arrows: int = 8,
 ) -> Path:
-    """Process plot pca embeddings."""
+    """Project the supplied TF-IDF rows directly and label the selected loadings."""
     from sklearn.decomposition import PCA
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig, ax = plt.subplots(figsize=(12, 9), dpi=VIZ_CONFIG["dpi"])
+    fig, ax = plt.subplots(figsize=(11, 8), dpi=VIZ_CONFIG["dpi"])
     if tfidf_matrix.shape[0] < 2 or tfidf_matrix.shape[1] < 2:
         ax.text(
             0.5,
@@ -64,34 +64,48 @@ def plot_pca_embeddings(
             linewidths=0.4,
         )
 
+    callouts = []
     if feature_names and n_loading_arrows > 0:
         loadings = pca.components_.T
         magnitude = np.sqrt(loadings[:, 0] ** 2 + loadings[:, 1] ** 2)
         top_idx = _spaced_loading_indices(loadings, magnitude, n_loading_arrows)
         scale = max(abs(coords).max(), 1.0) * 0.7
-        for idx in top_idx:
+        # Include even an outlying loading in the limits. Give each term its
+        # own row outside the scatter, ordered by endpoint height.
+        ax.update_datalim(loadings[top_idx] * scale)
+        ax.autoscale_view()
+        for row, idx in enumerate(sorted(top_idx, key=lambda i: loadings[i, 1])):
             dx, dy = loadings[idx] * scale
-            ax.annotate(
-                feature_names[idx],
-                xy=(dx, dy),
-                fontsize=max(VIZ_CONFIG["font_size"] - 3, 16),
-                alpha=0.7,
-                ha="center",
-                arrowprops=dict(arrowstyle="<-", color="gray", lw=0.8),
-                xytext=(dx * 1.15, dy * 1.15),
+            label = ax.annotate(
+                feature_names[idx], xy=(dx, dy),
+                xytext=(1.04, (row + 0.5) / len(top_idx)), textcoords="axes fraction",
+                annotation_clip=False, ha="left", va="center", fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
+                color="black", bbox=dict(facecolor="white", edgecolor="none", boxstyle="square,pad=0.18"),
+                arrowprops=dict(arrowstyle="->", color="black", lw=1.0, shrinkB=0),
             )
+            callouts.append(label)
 
     var1, var2 = pca.explained_variance_ratio_ * 100
     ax.set_xlabel(f"PC1 ({var1:.1f}% variance)", fontsize=VIZ_CONFIG["font_size"])
     ax.set_ylabel(f"PC2 ({var2:.1f}% variance)", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        "PCA of TF-IDF Document Embeddings",
+        f"PCA of TF-IDF vectors (N = {len(coords):,})",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
     )
-    ax.legend(fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), loc="best", ncol=2)
+    fig.legend(
+        fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), ncol=3,
+        loc="upper center", bbox_to_anchor=(0.5, 0), frameon=False,
+    )
     ax.grid(alpha=VIZ_CONFIG["grid_alpha"])
-    plt.tight_layout()
+    fig.tight_layout()
+    if callouts:
+        fig.draw_without_rendering()
+        renderer = fig.canvas.get_renderer()
+        row_height = max(label.get_bbox_patch().get_window_extent(renderer).height for label in callouts)
+        needed = len(callouts) * (row_height + renderer.points_to_pixels(6))
+        if needed > ax.bbox.height:
+            fig.set_figheight(fig.get_figheight() * needed / ax.bbox.height)
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
     plt.close(fig)
     return output_path
@@ -121,7 +135,7 @@ def plot_term_heatmap(
     """Process plot term heatmap."""
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig, ax = plt.subplots(figsize=(14, 8), dpi=VIZ_CONFIG["dpi"])
+    fig, ax = plt.subplots(figsize=(11, 8), dpi=VIZ_CONFIG["dpi"])
     if tfidf_matrix.size == 0 or not labels:
         ax.set_axis_off()
         fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
@@ -144,8 +158,8 @@ def plot_term_heatmap(
     ax.set_xticks(range(len(term_labels)))
     ax.set_xticklabels(
         term_labels,
-        rotation=45,
-        ha="right",
+        rotation=90,
+        ha="center",
         fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
     )
     ax.set_yticks(range(len(unique_labels)))

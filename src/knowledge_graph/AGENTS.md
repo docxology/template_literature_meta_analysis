@@ -33,7 +33,9 @@ python scripts/03_build_knowledge_graph.py
 # Full re-extraction (WARNING: overwrites existing assertions)
 python scripts/03_build_knowledge_graph.py --clear-assertions
 
-# Score-only mode — reload from existing nanopubs, no LLM calls
+# Optional score-only work in an isolated project with prior assertions.
+# A zero cap can produce placeholder keys. Exclude this from both the synthetic
+# demonstration and the retained report sequence.
 python scripts/03_build_knowledge_graph.py --max-papers 0
 ```
 

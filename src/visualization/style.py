@@ -37,6 +37,7 @@ VIZ_CONFIG: dict = {
         "psychiatry": "#CC79A7",
         "safety": "#009E73",
         "neuroscience": "#56B4E9",
+        "unclassified": "#000000",
     },
     "grid_alpha": 0.4,
     "edge_color": "#b0b0b0",

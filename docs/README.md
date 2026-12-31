@@ -13,15 +13,22 @@ Project-local rulebook for `template_literature_meta_analysis`, a retargetable l
 | Fork to a new review topic | `forking_guide.md` |
 | Diagnose a failure | `troubleshooting.md` |
 
-## Canonical Commands
+## Verification
+
+For a standalone checkout, [prepare the environment](../STANDALONE.md#validation-commands)
+and run the [local verification commands](verification.md). The commands below
+use paths in the template monorepo.
+
+## Monorepo commands
 
 ```bash
 uv sync --group scientific --group llm
 uv run pytest projects/templates/template_literature_meta_analysis/tests/   --cov=projects/templates/template_literature_meta_analysis/src --cov-fail-under=90 -q
-uv run python projects/templates/template_literature_meta_analysis/scripts/02_meta_analysis_pipeline.py
-uv run python projects/templates/template_literature_meta_analysis/scripts/04_generate_figures.py --dpi 300
-uv run python projects/templates/template_literature_meta_analysis/scripts/05_inject_variables.py
 ```
+
+For an [offline demonstration](quickstart.md#execute-the-offline-demonstration)
+use the prepared project interpreter. Keep the [retained report](rendering_pipeline.md#rebuild-the-retained-report)
+and its source inputs separate.
 
 Live test counts and coverage snapshots belong in `../../../../docs/_generated/COUNTS.md`; do not duplicate them here.
 
@@ -35,6 +42,5 @@ Live test counts and coverage snapshots belong in `../../../../docs/_generated/C
 - `src/manuscript/variables/` owns `{{TOKEN}}` values.
 - `scripts/` are thin stage orchestrators.
 
-Generated `output/` files are tracked as public release artifacts when they
-stay below the 50 MB public output ceiling; regenerate them from source rather
-than editing them by hand.
+Preserve the historical output snapshot. Keep demonstrations, partial runs and
+the full variable map private. Regenerate approved outputs from source.

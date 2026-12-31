@@ -1,20 +1,23 @@
 # Literature Tests (`tests/literature/`)
 
-Test suite validating cross-database data retrieval parsing constraints and absolute deduplication uniqueness algorithms.
+These tests use synthetic records and a local HTTP server.
 
 ## Focus Areas
 
-- Atom XML and REST JSON localized HTTP mocking targeting OpenAlex, arXiv, Semantic Scholar,
-  Europe PMC, and bioRxiv/medRxiv via `pytest-httpserver`.
-- Hard assertions confirming the correct processing of multi-tiered Canonical ID cascading.
+- Parse Atom XML and JSON responses and exercise retries and pagination.
+- Check canonical identifiers, duplicate handling and both retrieval reports.
 
 ## Running the Tests
 
-```bash
-uv run pytest tests/literature/ -v
+After [standalone setup](../../STANDALONE.md#validation-commands), use the
+focused commands below from the checkout root. Run the
+[full local checks](../verification.md) separately for coverage.
 
-# Specifically audit deduplication heuristics
-uv run pytest tests/literature/test_corpus.py -v
+```bash
+python -IB -m pytest tests/literature/ -v
+
+# Check deduplication and retrieval reports
+python -IB -m pytest tests/literature/test_corpus.py tests/literature/test_search_runner_httpserver.py -v
 ```
 
-See **[AGENTS.md](../../tests/literature/AGENTS.md)** for detailed module logic verification protocols concerning local HTTP serving boundaries over standard library mocking techniques.
+See the [test guide](../../tests/literature/AGENTS.md) for local HTTP fixture requirements.

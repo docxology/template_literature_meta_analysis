@@ -1,83 +1,56 @@
 # Appendix A: Tooling and Reproduction
 
-The pipeline is a two-layer system: generic infrastructure (rendering, validation,
-logging) shared across the template monorepo, and project-local `src/` modules that
-implement the meta-analysis. All numbered `scripts/` are thin orchestrators that wire
-I/O, configuration loading, and logging — no computational logic resides in scripts.
+The project modules implement the analysis. Numbered scripts connect
+the modules with their inputs and outputs. Shared infrastructure supports
+logging, validation and rendering.
 
-## Reproduce the Offline Default Run
+## Synthetic fixture demonstration
 
-No network, no language model required:
-
-```bash
-uv run python scripts/generate_fixture_corpus.py --out output/data/corpus.jsonl
-uv run python scripts/02_meta_analysis_pipeline.py
-uv run python scripts/03_build_knowledge_graph.py --max-papers 0
-uv run python scripts/04_generate_figures.py --dpi 300
-uv run python scripts/05_inject_variables.py
-```
-
-## Reproduce the Live Run
-
-This manuscript was generated from a live retrieval run. To reproduce:
+From the source project root with the declared dependencies installed,
+run the following command.
 
 ```bash
-# Live search (all 10 engines, max 1000 per engine)
-uv run python scripts/01_literature_search.py --query modafinil --max-results 1000 --no-resume
-
-# Analysis pipeline
-uv run python scripts/02_meta_analysis_pipeline.py
-uv run python scripts/03_build_knowledge_graph.py --max-papers 0
-uv run python scripts/04_generate_figures.py --dpi 300
-uv run python scripts/05_inject_variables.py
-uv run python scripts/06_fulltext_assessment.py
-uv run python scripts/07_literature_evaluation.py
-uv run python scripts/09_export_bibliography.py
+.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo
 ```
+
+The generator prints a fresh temporary directory outside the project.
+It records the synthetic origin, evaluates metadata and runs the analysis
+and figure producers in that directory. The figures carry synthetic labels.
+The demonstration stops before manuscript injection. It performs no search,
+download, assertion extraction or workflow scoring.
+
+## Inputs to the recorded analysis
+
+The recorded analysis used stages 02, 04 and 05. Its inputs included the
+retained corpus, the matching `retrieval_report.json`, the metadata
+assessment and historical model summaries. A fresh search can change both
+the corpus and the adapters represented in the report. An earlier summary
+cannot supply provenance for a new search.
 
 ## Re-target to Another Topic
 
-Edit `docs/manuscript/config.yaml` — `project_config.search.term`, `query`,
-`relevance_keywords`, `subfield_keywords`, and `hypothesis_definitions` — then regenerate
-the seed corpus and re-run. No code changes are required; the manuscript re-targets
-through token injection.
+Review the search query, relevance keywords, subfield keywords, priority
+ranks and hypothesis definitions together in `docs/manuscript/config.yaml`.
+Review the domain language and evidence mappings separately. Synthetic
+records cannot substitute for a new topic's retrieval evidence.
 
 ## Live Retrieval
 
-Enable engines under `project_config.search.engines`, supply any optional credentials
-(Unpaywall email, Semantic Scholar key), and run `scripts/01_literature_search.py`; absent
-engines degrade to skipped sources. The CLI supports per-engine skip flags:
-`--skip-arxiv`, `--skip-s2`, `--skip-openalex`, `--skip-crossref`, `--skip-pubmed`,
-`--skip-sovietrxiv`, `--skip-chinarxiv`, `--skip-europepmc`, `--skip-biorxiv`,
-`--skip-medrxiv`.
+Configure engines under `project_config.search.engines` and review the
+resulting report for skipped, failed and partial searches. A live search
+requires separate access and can produce a different corpus.
 
 ## Deep Research (Offline Fixture Replay)
 
-This exemplar also demonstrates the shared `infrastructure.search.deep_research`
-capability — provider-neutral dispatch to OpenAI and Gemini deep-research agents.
-Because deep research is a **paid, non-deterministic** service, the template never
-calls it live in CI. Instead, `src/deep_research/deep_research_adapter.py` wires the
-real infrastructure request/result models (`DeepResearchConfig`, `DeepResearchRequest`,
-`DeepResearchResult`, `DeepResearchClient`) and ships a deterministic, offline path:
-`scripts/08_deep_research_dispatch.py` builds the genuine provider-neutral request and
-then *replays* a recorded report fixture
-(`src/deep_research/fixtures/recorded_report.json`), normalizing it through the real
-`DeepResearchResult` model. Replay fails closed if the fixture is missing — it never
-fabricates a passing run — mirroring the fixture-replay idiom of `template_sia`. The
-same adapter exposes `build_offline_request`, the exact call-site a live `submit` would
-dispatch, so a fork can enable real providers by supplying `OPENAI_API_KEY` /
-`GEMINI_API_KEY`:
-
-```bash
-# Offline (default): replays the recorded report, no key required
-uv run python scripts/08_deep_research_dispatch.py
-```
+The optional `08_deep_research_dispatch.py` demonstration replays a
+recorded example. A replay supplies no new search results or evidence
+for the configured hypotheses.
 
 ## Test Suite
 
-Every stage is covered by a no-mocks test suite (real computation and
-`pytest-httpserver` for network adapters) gated at $\geq 90\%$ statement coverage on
-`src/`. The suite covers:
+The local test command requires $\geq 90\%$ coverage on `src/` with branch
+measurement enabled. Tests use real computation and local `pytest-httpserver`
+responses. The following areas have tests.
 
 - Record models and serialization (deduplication, canonical ID hierarchy)
 - All 10 engine paths (arXiv, Semantic Scholar, OpenAlex, Crossref, PubMed,

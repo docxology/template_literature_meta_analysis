@@ -1,9 +1,8 @@
 """Deterministic synthetic fixture-corpus builder.
 
-The template ships an offline, idempotent default run, which requires a committed
-seed corpus so the pipeline produces identical artifacts with no network access.
-This module builds that corpus for a configured term (default "modafinil") as
-**clearly-synthetic** records:
+The isolated example builds a fresh corpus of synthetic records. A changed
+term changes identifier stems, while the bundled text remains on the example
+topic. The demonstration stops at labeled charts.
 
 * DOIs use the reserved ``10.5555/`` test prefix (never a real DOI).
 * Author names are generated, not real people.
@@ -14,9 +13,7 @@ This module builds that corpus for a configured term (default "modafinil") as
 Determinism: a fixed RNG seed makes the output byte-stable across runs. The same
 ``(term, n, seed)`` always yields an identical corpus.
 
-Live runs (engines enabled + network) replace this with real retrieved records; the
-synthetic corpus exists only so CI and a fresh clone can exercise the full pipeline
-offline.
+Keep retrieved records and their provenance in a separate project.
 """
 
 from __future__ import annotations

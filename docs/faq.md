@@ -2,7 +2,10 @@
 
 ## Is the default modafinil corpus empirical evidence?
 
-No. The committed fixture is synthetic and exists so the full pipeline can run offline. Live claims require live retrieval plus regenerated artifacts.
+The [fixture workflow](quickstart.md#execute-the-offline-demonstration) generates
+synthetic records and labeled demonstration charts. The historical paper uses
+[separate retained inputs](rendering_pipeline.md#rebuild-the-retained-report).
+Neither a demonstration nor the mere presence of a file establishes a scientific finding.
 
 ## Where do I change the topic?
 

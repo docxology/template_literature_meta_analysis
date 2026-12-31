@@ -5,9 +5,9 @@ matching. Keyword definitions live in :mod:`analysis.subfield_defaults` (generic
 fallbacks) and are overridden via :func:`configure_subfields` /
 ``config.yaml`` ``subfield_keywords`` (the bundled default targets "modafinil").
 
-Each domain carries a ``priority`` integer; lower numbers are more specific and
-win ties. The highest-priority-number domain acts as the catch-all default for
-papers with no keyword matches.
+Lower priority numbers win first, then more matched keywords and finally
+the domain name. Unmatched records remain unclassified unless the taxonomy
+declares an explicit default.
 """
 
 from __future__ import annotations
@@ -39,25 +39,15 @@ __all__ = [
 
 
 def _get_default_field() -> str:
-    """Return the default field name for unclassified papers.
-
-    The catch-all is the domain with the highest ``priority`` number (least
-    specific). Ties resolve to the first such domain in definition order.
-    """
+    """A priority rank never makes a configured domain the fallback."""
     if not SUBFIELDS:
         raise ValueError("No subfields configured")
-    return str(
-        max(
-            SUBFIELDS.items(),
-            key=lambda kv: kv[1].get("priority", 0),
-        )[0]
-    )
+    return next((name for name, info in SUBFIELDS.items() if info.get("default")), "unclassified")
 
 
 def classify_paper(paper: Paper) -> str:
     """Classify a paper into a domain by priority-aware keyword matching."""
     text = (paper.title + " " + paper.abstract).lower()
-    default_field = _get_default_field()
     pattern_cache = get_pattern_cache()
 
     scores: list[tuple[int, int, str]] = []
@@ -69,6 +59,7 @@ def classify_paper(paper: Paper) -> str:
             scores.append((priority, -count, field_name))
 
     if not scores:
+        default_field = _get_default_field()
         logger.debug("Classified '%s' → %s (no keyword matches)", paper.title[:60], default_field)
         return default_field
 
@@ -97,6 +88,7 @@ def classify_corpus(
         raise ValueError("admitted classification bytes require their config source path")
 
     result: dict[str, list[Paper]] = {name: [] for name in SUBFIELDS}
+    result.setdefault(_get_default_field(), [])
     for paper in papers:
         result[classify_paper(paper)].append(paper)
     return result

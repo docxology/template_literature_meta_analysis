@@ -13,6 +13,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import MaxNLocator
 
 from template_literature_meta_analysis.visualization.style import VIZ_CONFIG, SUBFIELD_NAMES
 
@@ -76,88 +77,71 @@ def plot_growth_curve(
 
     # Line chart for cumulative on right axis
     ax2 = ax1.twinx()
-    line_color = VIZ_CONFIG["palette"][3]
+    line_color = VIZ_CONFIG["palette"][-1]  # Black on white, including the right scale.
     ax2.plot(years, cumul, color=line_color, linewidth=2.5, marker="o", markersize=5, label="Cumulative")
     ax2.set_ylabel("Cumulative Publications", color=line_color, fontsize=VIZ_CONFIG["font_size"])
     ax2.tick_params(axis="y", labelcolor=line_color)
 
-    ax1.set_title(
-        "Publication Growth Over Time",
-        fontsize=VIZ_CONFIG["title_size"],
-        fontweight="bold",
-    )
+    # Put all text outside both data layers, even when the peak is an endpoint.
+    peak = int(np.argmax(annual))
+    summary = f"N = {sum(annual):,}   ·   Peak {years[peak]} ({annual[peak]:,} papers)"
 
-    # Annotate peak year
-    if annual:
-        peak_idx = int(np.argmax(annual))
-        peak_year = years[peak_idx]
-        peak_count = annual[peak_idx]
-        ax1.annotate(
-            f"Peak: {peak_year}\n({peak_count} papers)",
-            xy=(peak_year, peak_count),
-            xytext=(peak_year - 5, peak_count * 1.15),
-            fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
-            fontweight="bold",
-            arrowprops=dict(arrowstyle="->", color=bar_color, lw=1.5),
-            ha="center",
-        )
-
-    # Combined legend
-    lines1, labels1 = ax1.get_legend_handles_labels()
-    lines2, labels2 = ax2.get_legend_handles_labels()
-    ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=max(VIZ_CONFIG["font_size"] - 2, 16))
-
-    # CAGR and total N annotation.
+    # Keep the existing annual-volume CAGR in the second title line.
     # IMPORTANT: this MUST match the canonical CAGR in analysis/temporal_analysis.py
     # (annualised growth of yearly publication VOLUME, end-year vs first-year annual
     # count) so the figure and the manuscript's injected {{CAGR_PCT}} agree. Computing
     # it from CUMULATIVE counts here previously produced a different number under the
     # same "CAGR" label — an internal contradiction within the same paper.
-    total_n = sum(annual)
-    if len(years) >= 2:
-        ratio = annual[-1] / max(annual[0], 1)
+    if len(years) >= 2 and annual[0] > 0:
+        ratio = annual[-1] / annual[0]
         span = years[-1] - years[0]
         cagr = (ratio ** (1.0 / span) - 1) * 100 if span > 0 else 0
-        ax1.text(
-            0.98,
-            0.55,
-            f"N = {total_n:,}\nCAGR = {cagr:.1f}%\nSpan: {years[0]}–{years[-1]}",
-            transform=ax1.transAxes,
-            ha="right",
-            va="top",
-            fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
-            bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="gray", alpha=0.85),
-        )
+        summary += f"   ·   CAGR = {cagr:.1f}%"
+    ax1.set_title(
+        f"Publication growth, {years[0]}–{years[-1]}\n{summary}",
+        fontsize=VIZ_CONFIG["title_size"],
+        fontweight="bold",
+    )
 
-    # Annotate median year
-    if annual:
-        weighted_years = []
-        for y, c in zip(years, annual):
-            weighted_years.extend([y] * c)
-        if weighted_years:
-            median_year = int(np.median(weighted_years))
-            ax1.axvline(median_year, color="gray", linestyle=":", linewidth=1.5, alpha=0.7)
-            ax1.text(
-                median_year + 0.3,
-                max(annual) * 0.5,
-                f"Median: {median_year}",
-                fontsize=max(VIZ_CONFIG["font_size"] - 3, 16),
-                color="gray",
-                rotation=90,
-                va="center",
-            )
+    weighted_years = []
+    for year, count in zip(years, annual, strict=True):
+        weighted_years.extend([year] * count)
+    if weighted_years:
+        median_year = float(np.median(weighted_years))
+        ax1.axvline(median_year, color="black", linestyle=":", linewidth=1.5, label=f"Median year {median_year:g}")
 
+    lines1, labels1 = ax1.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    fig.legend(
+        lines1 + lines2, labels1 + labels2, ncol=2, loc="upper center",
+        bbox_to_anchor=(0.5, 0), frameon=False, fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
+    )
     ax1.grid(axis="y", alpha=VIZ_CONFIG["grid_alpha"])
 
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        plt.tight_layout()
+    fig.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
     plt.close(fig)
 
     return output_path
+
+
+def timeline_counts(
+    groups: dict[str, dict[int, int]], annual: dict[int, int] | None = None
+) -> tuple[list[int], np.ndarray]:
+    """Fill the whole calendar and, when supplied, reconcile each dated total."""
+    observed = {year for counts in groups.values() for year in counts}
+    if any(type(year) is not int or not 1 <= year <= 9999 for year in observed):
+        raise ValueError("Invalid calendar year")
+    if any(type(count) is not int or count < 0 for counts in groups.values() for count in counts.values()):
+        raise ValueError("Invalid timeline count")
+    years = list(range(min(observed), max(observed) + 1)) if observed else []
+    rows = [[counts.get(year, 0) for year in years] for counts in groups.values()]
+    totals = dict(zip(years, map(sum, zip(*rows, strict=True)), strict=True))
+    if annual is not None and (
+        any(type(value) is not int or value < 0 for value in annual.values()) or annual != totals
+    ):
+        raise ValueError("Subfield timeline differs from annual counts")
+    return years, np.array(rows, dtype=float).reshape(len(groups), len(years))
 
 
 def plot_subfield_timeline(
@@ -180,12 +164,8 @@ def plot_subfield_timeline(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Collect all years across subfields
-    all_years: set[int] = set()
-    for year_dict in subfield_year_counts.values():
-        all_years.update(year_dict.keys())
-
-    if not all_years:
+    years, data = timeline_counts(subfield_year_counts)
+    if not years:
         fig, ax = plt.subplots(figsize=VIZ_CONFIG["figure_size"], dpi=VIZ_CONFIG["dpi"])
         ax.text(0.5, 0.5, "No temporal data", ha="center", va="center", fontsize=VIZ_CONFIG["font_size"])
         ax.set_axis_off()
@@ -193,15 +173,7 @@ def plot_subfield_timeline(
         plt.close(fig)
         return output_path
 
-    years = sorted(all_years)
-    subfields = list(subfield_year_counts.keys())
-
-    # Build data arrays
-    data = np.zeros((len(subfields), len(years)), dtype=float)
-    for i, sf in enumerate(subfields):
-        for j, yr in enumerate(years):
-            data[i, j] = subfield_year_counts[sf].get(yr, 0)
-
+    subfields = list(subfield_year_counts)
     colors = [
         VIZ_CONFIG["subfield_colors"].get(sf, VIZ_CONFIG["palette"][i % len(VIZ_CONFIG["palette"])])
         for i, sf in enumerate(subfields)
@@ -209,37 +181,35 @@ def plot_subfield_timeline(
 
     fig, ax = plt.subplots(figsize=VIZ_CONFIG["figure_size"], dpi=VIZ_CONFIG["dpi"])
 
+    # Each band spans a whole calendar bin, including isolated single-year data.
+    boundaries = np.arange(years[0], years[-1] + 2) - 0.5
     ax.stackplot(
-        years,
-        data,
+        boundaries,
+        np.column_stack((data, data[:, -1])),
+        step="post",
         labels=[_format_subfield_label(sf) for sf in subfields],
         colors=colors,
         alpha=0.85,
     )
 
+    ax.set_xlim(boundaries[0], boundaries[-1])
+    if len(years) <= 8:
+        ax.set_xticks(years)
+    else:
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=8))
     ax.set_xlabel("Year", fontsize=VIZ_CONFIG["font_size"])
     ax.set_ylabel("Number of Papers", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        "Subfield Growth Over Time",
+        f"Subfield Growth Over Time (N = {int(data.sum()):,})",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
     )
-    ax.legend(loc="upper left", fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), ncol=2, framealpha=0.9)
-    ax.grid(axis="y", alpha=VIZ_CONFIG["grid_alpha"])
-
-    # Total N annotation
-    total_n = int(sum(data.sum(axis=0)))
-    ax.text(
-        0.98,
-        0.95,
-        f"N = {total_n:,}",
-        transform=ax.transAxes,
-        ha="right",
-        va="top",
-        fontsize=max(VIZ_CONFIG["font_size"] - 1, 16),
-        fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="gray", alpha=0.8),
+    fig.legend(
+        loc="upper center", bbox_to_anchor=(0.5, 0), ncol=3, frameon=False,
+        fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
     )
+    ax.set_axisbelow(True)
+    ax.grid(axis="y", alpha=VIZ_CONFIG["grid_alpha"])
 
     plt.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")

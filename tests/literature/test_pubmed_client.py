@@ -453,3 +453,22 @@ class TestSearchPubMed:
             session.close()
 
         assert len(papers) == 2
+
+
+def test_late_batch_error_keeps_metadata_from_previous_batches(httpserver: HTTPServer) -> None:
+    httpserver.expect_ordered_request("/esearch").respond_with_json({"esearchresult": {"idlist": ["1", "2"]}})
+    httpserver.expect_ordered_request("/efetch").respond_with_data(
+        "<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>1</PMID>"
+        "<Article><ArticleTitle>Archive catalogue</ArticleTitle></Article>"
+        "</MedlineCitation></PubmedArticle></PubmedArticleSet>"
+    )
+    httpserver.expect_ordered_request("/efetch").respond_with_data("denied", status=403)
+    papers = search_pubmed(
+        "catalogue",
+        esearch_url=httpserver.url_for("/esearch"),
+        efetch_url=httpserver.url_for("/efetch"),
+        efetch_batch_size=1,
+        delay_override=lambda _: None,
+    )
+    assert [paper.title for paper in papers] == ["Archive catalogue"]
+    assert (papers.status, papers.detail) == ("partial", "HTTP 403")

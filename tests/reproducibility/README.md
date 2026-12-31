@@ -17,13 +17,7 @@ orchestration without relying on an active network connection.
 
 ## Running the Tests
 
-```bash
-# General run
-uv run pytest tests/reproducibility/ -v
-
-# Target the LLM extraction + pipeline-orchestration suites
-uv run pytest tests/reproducibility/test_reproducibility_extraction.py tests/reproducibility/test_runner.py -v
-```
-
-See **[AGENTS.md](AGENTS.md)** for detailed module logic verification
-protocols and data-mocking guidelines.
+Follow the [standalone setup](../../STANDALONE.md#validation-commands).
+Run the [focused tests](../../docs/testing/reproducibility.md) from the checkout root
+and the [full local checks](../../docs/verification.md) for coverage.
+See [AGENTS.md](AGENTS.md) for the module’s testing requirements.

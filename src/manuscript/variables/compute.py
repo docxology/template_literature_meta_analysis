@@ -8,6 +8,7 @@ from template_literature_meta_analysis.manuscript.variables._logging import logg
 from template_literature_meta_analysis.manuscript.variables.context import ExtractContext
 from template_literature_meta_analysis.manuscript.variables.io import load_config
 from template_literature_meta_analysis.manuscript.variables.registry import EXTRACTORS
+from template_literature_meta_analysis.manuscript.variables.retained import matches_retained_inputs
 
 
 def compute_variables(output_dir: Path) -> dict[str, str]:
@@ -17,5 +18,7 @@ def compute_variables(output_dir: Path) -> dict[str, str]:
     variables: dict[str, str] = {}
     for extractor in EXTRACTORS:
         variables.update(extractor(ctx))
+    if matches_retained_inputs(ctx):
+        variables["RETAINED_PROVENANCE"] = "This analysis used the retained inputs listed in the source manifest."
     logger.info("Computed %d template variables from pipeline output", len(variables))
     return variables

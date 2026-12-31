@@ -1,10 +1,9 @@
-# Verification guide — Template Literature Meta-Analysis
+# Verification guide
 
-Run the repository checks from a clean checkout:
+From a clean standalone checkout, [prepare the environment](../../STANDALONE.md#validation-commands)
+with the pinned platform wheel and development dependencies. Follow the
+[local verification commands](../verification.md) for documentation links,
+dependency consistency, the 90% coverage gate and the temporary Markdown render.
 
-```bash
-python -m pytest -q
-```
-
-Record both the exact command and observed outcome in the PR or release note.
-See [docs/verification.md](../verification.md) for the maintained verification record.
+Record the commit, commands and observed outcomes in the review or release
+record. A hosted result needs its own run record for that commit.

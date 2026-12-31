@@ -17,13 +17,17 @@ orchestration without relying on an active network connection.
 
 ## Running the Tests
 
+After [standalone setup](../../STANDALONE.md#validation-commands), use the
+focused commands below from the checkout root. Run the
+[full local checks](../verification.md) separately for coverage.
+
 ```bash
 # General run
-uv run pytest tests/reproducibility/ -v
+python -IB -m pytest tests/reproducibility/ -v
 
 # Target the LLM extraction + pipeline-orchestration suites
-uv run pytest tests/reproducibility/test_reproducibility_extraction.py tests/reproducibility/test_runner.py -v
+python -IB -m pytest tests/reproducibility/test_reproducibility_extraction.py tests/reproducibility/test_runner.py -v
 ```
 
 See **[AGENTS.md](../../tests/reproducibility/AGENTS.md)** for detailed module logic verification
-protocols and data-mocking guidelines.
+protocols and fixture guidelines.

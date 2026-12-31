@@ -1,16 +1,20 @@
 # Visualization Tests (`tests/visualization/`)
 
-Test suite validating correct `matplotlib` figure generation parameters. The suite focuses purely on structural execution stability using dummy matrices, actively avoiding aesthetic regressions by running strictly within local `Agg` parameters.
+The visualization tests use the headless `Agg` backend and synthetic inputs.
 
 ## Focus Areas
 
-- Temporary generation of 16 PNG asset structures ensuring no OS-level segmentation faults or `X11` binding bugs interrupt runtime.
-- Verification that custom Colorblind safe configurations do not drop keys mapped loosely against standard Pandas dataframes.
+- Render figures to temporary files and verify that the files contain data.
+- Check plotting configuration and behavior with empty inputs.
 
 ## Running the Tests
 
+After [standalone setup](../../STANDALONE.md#validation-commands), use the
+focused commands below from the checkout root. Run the
+[full local checks](../verification.md) separately for coverage.
+
 ```bash
-uv run pytest tests/visualization/ -v
+python -IB -m pytest tests/visualization/ -v
 ```
 
-See **[AGENTS.md](../../tests/visualization/AGENTS.md)** for detailed module logic verification protocols spanning headless CI integration requirements.
+See the [test guide](../../tests/visualization/AGENTS.md) for the headless rendering checks.

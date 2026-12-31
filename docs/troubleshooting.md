@@ -2,52 +2,44 @@
 
 ## Literal `{{TOKEN}}` Appears
 
-Run token hydration and inspect the resolved manuscript tree:
-
-```bash
-uv run python projects/templates/template_literature_meta_analysis/scripts/05_inject_variables.py
-rg "\{\{" projects/templates/template_literature_meta_analysis/output/manuscript
-```
-
-If a token remains, add it to `src/manuscript/variables/compute.py` and cover it in `tests/test_variables.py`.
+Check the [retained procedure](rendering_pipeline.md#rebuild-the-retained-report).
+If `RETAINED_PROVENANCE` is unavailable, verify the source manifest, original
+input bytes and analysis scope. A synthetic example cannot supply this value.
+A missing measurement also requires investigation before reporting it.
+For a new variable, add the extractor and tests before updating the paper.
 
 ## Missing `corpus.jsonl`
 
-For offline demonstration, regenerate the fixture corpus and run analysis:
+For a demonstration, run the following command from the prepared project root.
 
 ```bash
-uv run python projects/templates/template_literature_meta_analysis/scripts/generate_fixture_corpus.py
-uv run python projects/templates/template_literature_meta_analysis/scripts/02_meta_analysis_pipeline.py
+.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo
 ```
 
-For a live run, use:
+For the retained report, locate the authorized original inputs. A fresh search
+creates a different run with its own provenance.
 
-```bash
-uv run python projects/templates/template_literature_meta_analysis/scripts/01_literature_search.py
-```
+## Engine has no results
 
-## Engine Returns `skipped`
-
-This is expected when a network, API key, or optional provider condition is absent. Check `docs/manuscript/config.yaml` engine toggles and the provider-specific client logs before treating it as a failure.
+Check `output/data/retrieval_report.json`. A completed search can return
+zero records. A `skipped` source was never attempted. Check the engine
+toggles and skip flags. For `error` or `partial` outcomes, inspect `detail`,
+`retries` and `rate_limit_hits`. Records collected before an interruption
+can still enter the corpus. Older reports may conflate failure and zero hits.
 
 ## LLM Extraction Is Unavailable
 
-The knowledge-graph stage is optional. To score existing nanopublications without new extraction:
-
-```bash
-uv run python projects/templates/template_literature_meta_analysis/scripts/03_build_knowledge_graph.py --max-papers 0
-```
-
-For live extraction, run Ollama at the configured `base_url` and pull the configured model.
+The synthetic example and retained report both skip new extraction. A zero-paper
+model run can create score keys without any assertions. Leave the original
+evidence files intact and keep unverified scores out of the report.
 
 ## Figures Are Missing Or Low Resolution
 
-```bash
-uv run python projects/templates/template_literature_meta_analysis/scripts/04_generate_figures.py --dpi 300
-ls projects/templates/template_literature_meta_analysis/output/figures/
-```
-
-The CLI `--dpi` value updates `VIZ_CONFIG["dpi"]` before figures are saved.
+Use the [retained procedure](rendering_pipeline.md#rebuild-the-retained-report)
+in a fresh project. Check the stage 02 inventory, timeline totals, directed graph
+and registry provider. Stage 04 refuses any previous chart or registry and
+accepts `--dpi` to set export resolution. A diagnostic run with `--allow-partial`
+cannot supply the retained paper.
 
 ## Coverage Gate Fails
 

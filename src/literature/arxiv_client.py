@@ -12,7 +12,6 @@ Pagination is handled automatically for large result sets.
 from __future__ import annotations
 
 import logging
-import random
 import time
 import xml.etree.ElementTree as ET  # noqa: S405 — used only for type hints / ParseError
 from datetime import date
@@ -22,7 +21,9 @@ from defusedxml.ElementTree import fromstring as _safe_fromstring
 
 import requests
 
+from .http import RequestStats, request_with_retry
 from .models import Author, Paper
+from .search_result import SearchResult, page_total
 
 logger = logging.getLogger(__name__)
 
@@ -31,17 +32,13 @@ ATOM_NS = "http://www.w3.org/2005/Atom"
 ARXIV_NS = "http://arxiv.org/schemas/atom"
 
 # Default API endpoint
-ARXIV_API_URL = "http://export.arxiv.org/api/query"
+ARXIV_API_URL = "https://export.arxiv.org/api/query"
 
 # Rate limit sleep in seconds (arXiv requests 3s between calls)
 DEFAULT_RATE_LIMIT_SECONDS = 3.0
 
 # Pagination batch size (arXiv API max per page)
 ARXIV_PAGE_SIZE = 100
-
-# Retry settings
-MAX_RETRIES = 3
-RETRY_BASE_SECONDS = 3.0
 
 
 def parse_arxiv_response(xml_text: str) -> list[Paper]:
@@ -55,17 +52,37 @@ def parse_arxiv_response(xml_text: str) -> list[Paper]:
 
     Raises:
         ET.ParseError: If the XML is malformed.
+        ValueError: If the provider returns an error instead of a result feed.
     """
-    root = _safe_fromstring(xml_text)
-    papers: list[Paper] = []
+    papers, _, _, _ = _parse_arxiv_page(xml_text)
+    return papers
 
-    for entry in root.findall(f"{{{ATOM_NS}}}entry"):
+
+def _parse_arxiv_page(
+    xml_text: str | bytes, limit: int | None = None
+) -> tuple[list[Paper], int, str | None, str | None]:
+    """Validate the Atom envelope and retain page metadata for the search."""
+    root = _safe_fromstring(xml_text)
+    if root.tag != f"{{{ATOM_NS}}}feed" or any(
+        root.find(f".//{{*}}{name}") is not None for name in ("error", "ERROR")
+    ):
+        raise ValueError("Expected an arXiv result feed")
+    entries = root.findall(f"{{{ATOM_NS}}}entry")
+    if not entries and root.findtext(f"{{{ATOM_NS}}}title", "").strip().lower() == "error":
+        raise ValueError("arXiv returned an error feed")
+    papers: list[Paper] = []
+    for entry in entries[:limit]:
+        # The API can encode a query error as an Atom entry with HTTP 200.
+        identifier = entry.findtext(f"{{{ATOM_NS}}}id", "").strip()
+        title = entry.findtext(f"{{{ATOM_NS}}}title", "").strip()
+        if "/api/errors" in identifier or (title == "Error" and "/abs/" not in identifier):
+            raise ValueError("arXiv returned an error entry")
         paper = _parse_entry(entry)
         if paper is not None:
             papers.append(paper)
 
     logger.debug("Parsed %d papers from arXiv XML response", len(papers))
-    return papers
+    return papers, len(entries), root.findtext("{*}totalResults"), root.findtext("{*}startIndex")
 
 
 def _parse_entry(entry: ET.Element) -> Optional[Paper]:
@@ -157,7 +174,8 @@ def _fetch_page(
     session: requests.Session,
     rate_limit_seconds: float,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+    stats: RequestStats | None = None,
+) -> tuple[list[Paper], int, str | None, str | None]:
     """Fetch a single page of results from the arXiv API with retry.
 
     Args:
@@ -170,7 +188,7 @@ def _fetch_page(
         delay_override: Optional sleep function (test injection).
 
     Returns:
-        List of Paper objects from the page.
+        Parsed papers, raw entry count, optional total and echoed page offset.
 
     Raises:
         requests.HTTPError: If all retries are exhausted.
@@ -184,29 +202,23 @@ def _fetch_page(
         "sortOrder": "descending",
     }
 
-    for attempt in range(MAX_RETRIES):
+    def wait_for_retry(seconds: float) -> None:
+        """Keep the configured pacing interval separate from retry backoff."""
+        sleep_fn(seconds)
         if rate_limit_seconds > 0:
             sleep_fn(rate_limit_seconds)
 
-        try:
-            response = session.get(base_url, params=params, timeout=30)
-            response.raise_for_status()
-            return parse_arxiv_response(response.text)
-        except requests.HTTPError as e:
-            wait = RETRY_BASE_SECONDS * (2**attempt) + random.uniform(0, 1)
-            logger.warning(
-                "arXiv HTTP error (attempt %d/%d): %s — retrying in %.1fs",
-                attempt + 1,
-                MAX_RETRIES,
-                e,
-                wait,
-            )
-            if attempt < MAX_RETRIES - 1:
-                sleep_fn(wait)
-            else:
-                raise
-
-    return []  # pragma: no cover
+    if rate_limit_seconds > 0:
+        sleep_fn(rate_limit_seconds)
+    response = request_with_retry(
+        session,
+        "GET",
+        base_url,
+        params=params,
+        stats=stats,
+        delay_override=wait_for_retry,
+    )
+    return _parse_arxiv_page(response.content, page_size)
 
 
 def search_arxiv(
@@ -216,7 +228,9 @@ def search_arxiv(
     session: Optional[requests.Session] = None,
     rate_limit_seconds: float = DEFAULT_RATE_LIMIT_SECONDS,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+    *,
+    raise_on_error: bool = True,
+) -> SearchResult:
     """Search the arXiv API for papers matching a query.
 
     Automatically paginates when max_results exceeds the per-page limit
@@ -229,6 +243,7 @@ def search_arxiv(
         base_url: API endpoint URL (injectable for testing).
         session: Optional requests.Session for connection reuse.
         rate_limit_seconds: Seconds to sleep before making each request.
+        raise_on_error: Preserve direct-call errors. The runner requests partial results.
 
     Returns:
         List of Paper objects from the search results.
@@ -238,10 +253,11 @@ def search_arxiv(
         requests.ConnectionError: If the API is unreachable.
     """
     http = session or requests.Session()
-    all_papers: list[Paper] = []
+    all_papers = SearchResult()
 
     try:
         start = 0
+        total = None
         page_num = 0
         while start < max_results:
             page_size = min(ARXIV_PAGE_SIZE, max_results - start)
@@ -255,7 +271,7 @@ def search_arxiv(
                 max_results,
             )
 
-            page_papers = _fetch_page(
+            page_papers, received, advertised, echoed = _fetch_page(
                 query,
                 start,
                 page_size,
@@ -263,30 +279,38 @@ def search_arxiv(
                 http,
                 rate_limit_seconds,
                 delay_override=delay_override,
+                stats=all_papers.http,
             )
 
-            if not page_papers:
-                logger.info(
-                    "arXiv page %d: no more results (total fetched: %d)",
-                    page_num,
-                    len(all_papers),
-                )
+            if echoed is not None:
+                position = echoed.strip()
+                if (
+                    not position.isascii()
+                    or not position.isdecimal()
+                    or (position.lstrip("0") or "0") != str(start)
+                ):
+                    all_papers.truncate("invalid_offset")
+                    break
+            all_papers.collect(page_papers, lambda paper: paper)
+            if min(received, page_size) != len(page_papers):
+                all_papers.truncate("invalid_record")
+            total = page_total(advertised, total)
+            start += received
+            if received > page_size and (total is None or start <= total):
+                all_papers.truncate("overfull_page")
                 break
-
-            all_papers.extend(page_papers)
-            logger.info(
-                "arXiv page %d: fetched %d papers (total: %d)",
-                page_num,
-                len(page_papers),
-                len(all_papers),
-            )
-
-            # If we received fewer results than requested, we've reached the end
-            if len(page_papers) < page_size:
-                logger.info("arXiv: received partial page, all results fetched")
+            if total is not None and start >= total:
+                if start > total:
+                    all_papers.truncate("inconsistent_total")
                 break
-
-            start += page_size
+            if received < page_size:
+                if total is not None and start < total:
+                    all_papers.truncate("short_page")
+                break
+    except (requests.RequestException, ET.ParseError, ValueError, LookupError) as exc:
+        if raise_on_error:
+            raise
+        all_papers.fail(exc)
     finally:
         if session is None:
             http.close()

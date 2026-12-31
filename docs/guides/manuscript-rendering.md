@@ -7,7 +7,8 @@ Manuscript sources live in `docs/manuscript/`:
 - sections listed in `files`
 - `figures/` — figure assets or registry
 
-Validate that every listed section exists, is non-empty, and has no unresolved
-placeholders (`{{token}}` or `<<TOKEN>>`). Render the manuscript offline to
-Markdown/HTML (and PDF when Pandoc and XeLaTeX are available), describing the
-rendered outputs with SHA-256 digests in a deterministic manifest.
+The [local verification commands](../verification.md) validate the listed
+sections and check their hashes and a temporary Markdown render. The list
+excludes the tokenized abstract and results. See the
+[rendering guide](../rendering_pipeline.md) for the separate process that
+regenerates the full manuscript and figures.

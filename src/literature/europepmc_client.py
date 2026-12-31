@@ -35,6 +35,7 @@ import requests
 from template_literature_meta_analysis.literature.http import request_with_retry
 
 from .models import Author, Paper
+from .search_result import SearchResult, page_total, response_json, response_object
 
 logger = logging.getLogger(__name__)
 
@@ -210,7 +211,7 @@ def search_europepmc(
     base_url: str = EUROPEPMC_API_URL,
     session: Optional[requests.Session] = None,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+) -> SearchResult:
     """Search Europe PMC for works matching a free-text query.
 
     Issues a single GET against ``f"{base_url}/search"`` with ``pageSize``
@@ -231,6 +232,8 @@ def search_europepmc(
         List of Paper objects (possibly empty).
     """
     http = session or requests.Session()
+    papers = SearchResult()
+    page_size = min(max_results, EUROPEPMC_MAX_PAGE_SIZE)
     try:
         response = request_with_retry(
             http,
@@ -238,35 +241,38 @@ def search_europepmc(
             f"{base_url}/search",
             params={
                 "query": query,
-                "pageSize": min(max_results, EUROPEPMC_MAX_PAGE_SIZE),
+                "pageSize": page_size,
                 "format": "json",
                 "resultType": "core",
             },
             delay_override=delay_override,
+            stats=papers.http,
         )
 
         try:
-            payload = response.json()
+            payload = response_json(response)
         except ValueError as exc:
             raise ValueError("Europe PMC search returned invalid JSON") from exc
 
-        if not isinstance(payload, dict):
-            raise ValueError("Europe PMC search payload is not a JSON object")
-
-        result_list = payload.get("resultList")
-        if not isinstance(result_list, dict):
-            raise ValueError("Europe PMC search payload missing resultList")
-
-        results = result_list.get("result")
-        if not isinstance(results, list):
-            raise ValueError("Europe PMC search payload missing result list")
-
-        papers = [_parse_europepmc_result(item) for item in results if isinstance(item, dict)]
+        result_list = response_object(payload).get("resultList")
+        results, received = papers.response_page(result_list, "result", page_size)
+        papers.collect(results, _parse_europepmc_result)
+        total = page_total(payload.get("hitCount"))
+        if total is not None and received > total:
+            papers.truncate("inconsistent_total")
+        elif received > page_size:
+            papers.truncate("overfull_page")
+        elif received < max_results:
+            if total is not None and total > received:
+                papers.truncate("page_limit" if received == EUROPEPMC_MAX_PAGE_SIZE else "short_page")
+            elif total is None and (payload.get("nextCursorMark") or received == EUROPEPMC_MAX_PAGE_SIZE):
+                papers.truncate("page_limit")
         logger.info("Europe PMC search complete: %d papers for query %r", len(papers), query[:80])
-        return papers[:max_results]
-    except Exception as exc:  # noqa: BLE001 -- safety net: any engine error degrades to an empty result set
-        logger.warning("Europe PMC search failed for query %r: %s", query, exc)
-        return []
+        return papers
+    except Exception as exc:  # noqa: BLE001 -- preserve the client's non-raising API
+        papers.fail(exc)
+        logger.warning("Europe PMC search failed: %s", papers.detail)
+        return papers
     finally:
         if session is None:
             http.close()

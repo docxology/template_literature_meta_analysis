@@ -11,11 +11,16 @@ retrieved studies or evidence of a clinical effect.
 - Python 3.14 (3.14 and 3.15 are the supported minors)
 - [`uv`](https://github.com/astral-sh/uv) package manager (repo invariant — see the root `AGENTS.md`)
 - Git
-- Network access is needed only for explicitly selected live retrieval/enrichment.
+- Cloning and dependency setup may require network access. The fixture workflow
+  runs locally after preparation. Live retrieval and enrichment are separate.
 - Optional local-model work requires its separately prepared, authorized provider;
   the first offline route does not acquire or call a model.
 
 ## Setup (One-Time)
+
+For an independent checkout, follow the [standalone setup](../STANDALONE.md#validation-commands)
+and [local verification commands](verification.md). The setup below starts in
+the template monorepo.
 
 ```bash
 # 1. Clone the template repository (if you haven't already)
@@ -61,60 +66,39 @@ project_config:
     engines: { arxiv: true, openalex: true, semantic_scholar: true, crossref: true, pubmed: true, sovietrxiv: true, chinarxiv: true, europepmc: true, biorxiv: true, medrxiv: true }
 ```
 
-To run a literature review on a different topic, edit `term`, `query`, `arxiv_queries`,
-`relevance_keywords`, `subfield_keywords`, and `hypothesis_definitions`, then re-run the stages
-below — no code changes required.
+Changing the search settings does not change the generator's example text.
+A new research topic needs its own inputs, terminology and review.
 
 ## Execute the offline demonstration
 
-From the prepared project directory:
+From the prepared project root, run
 
 ```bash
-# The generator's default is data/fixtures/...; explicitly prepare the analysis input.
-.venv/bin/python scripts/generate_fixture_corpus.py --out output/data/corpus.jsonl
-.venv/bin/python scripts/02_meta_analysis_pipeline.py
-.venv/bin/python scripts/04_generate_figures.py
-.venv/bin/python scripts/05_inject_variables.py
+.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo
 ```
 
-This uses generated records and does not contact a retrieval engine or prove
-literature coverage. Keep the actual corpus and generated artifacts when
-interpreting counts. To perform a separately authorized live search, replace
-the fixture deliberately with `scripts/01_literature_search.py
---clear-corpus --no-resume` and retain its genuine retrieval report. Do not mix
-fixture rows into a claimed live yield or promise a paper count or elapsed time.
-Optional knowledge-graph work (`scripts/03_build_knowledge_graph.py`) has its own
-prepared model/provider requirements; it is not part of the first offline run.
+The command prints a fresh `synthetic-litmeta-*` directory under the system
+temporary directory. To select the parent, append `--parent /path/to/existing-directory`
+using a directory outside the project. Each invocation creates a new child.
+Leave the tracked `output/` directory and any previous demonstration intact.
 
 ## Outputs
 
-**Under `projects/templates/template_literature_meta_analysis/output/`:**
-- `data/corpus.jsonl` — the deduplicated corpus (one paper per line)
-- `data/*.json` — `subfield_classification`, `temporal_analysis`, `tfidf_data`, `topics`,
-  `citation_network`, `subfield_timeline`, plus `hypothesis_scores`/`nanopublications.trig` if stage 3 ran
-- `data/citation_graph.gml` — citation network (Gephi/NetworkX-readable)
-- `figures/*.png` — figure set is dynamic: each figure renders only when its source JSON
-  input exists (caption registry in `src/visualization/figure_runner.py` → `FIGURE_CAPTIONS`,
-  21 possible figures: field summary, subfield distribution, growth curve, subfield timeline,
-  citation network, degree distribution, word cloud, topic-term bars, PCA embeddings,
-  term heatmap, dendrogram, co-occurrence matrix, and more)
+Under the printed directory, `synthetic_demo.json` identifies the generated
+input and corpus digest. `data/` holds the synthetic corpus, its metadata
+assessment and the analysis products. `figures/` holds the labeled PNGs and
+their registry. Look for the completion message before using the output.
 
-## Render the Publication PDF
-
-Return to the repository root before using the repository renderer. It consumes
-the already generated project artifacts and separately prepared rendering tools:
-
-```bash
-cd ../../..
-uv run --no-sync --offline python scripts/pipeline/stage_03_render.py --project templates/template_literature_meta_analysis
-```
-
-Final PDF: `projects/templates/template_literature_meta_analysis/output/pdf/template_literature_meta_analysis_combined.pdf`
+This is the end of the demonstration. It makes no network or model calls.
+It does not inject fixture results into the retained chapters or render a
+publication. To reproduce the retained analysis, follow the
+[separate input and verification procedure](rendering_pipeline.md#rebuild-the-retained-report)
+in an isolated project. Do not replace any retained data with example records.
 
 ## Common Next Steps
 
 - **Re-target the topic**: edit `docs/manuscript/config.yaml` → `project_config.search.term` (and the
-  query/keyword/subfield/hypothesis blocks), then re-run stages 1–5.
+  query/keyword/subfield/hypothesis blocks), then review the evidence and chapters for that topic.
 - **Add a search engine**: implement a client in `src/literature/`, register it in
   `src/literature/search_runner.py`, and add a toggle under `project_config.search.engines`.
 - **Tune embeddings**: `project_config.embeddings` (default offline `tfidf_svd`; set
@@ -132,7 +116,7 @@ Final PDF: `projects/templates/template_literature_meta_analysis/output/pdf/temp
 
 Project-local producer commands above run from the prepared project directory;
 `scripts/pipeline/` commands run from the monorepo root. Use the
-[shared run surface](../../../README.md#run-surface) for preparation and the
+[shared run surface](https://github.com/docxology/template/blob/main/README.md#run-surface) for preparation and the
 [standalone guide](../STANDALONE.md) for independent exports. A live retrieval,
 model operation, corpus replacement or cleanup is an explicit separate action,
 not a hidden quickstart step.

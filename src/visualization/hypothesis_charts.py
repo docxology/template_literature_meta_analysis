@@ -13,6 +13,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.ticker import MaxNLocator
 
 from template_literature_meta_analysis.visualization.style import VIZ_CONFIG, HYPOTHESIS_NAMES
 
@@ -27,6 +29,16 @@ def _format_hypothesis_label(key: str) -> str:
             return f"{candidate}: {name}" if candidate.startswith("H") and candidate[1:].isdigit() else name
     # Fallback to title-casing the raw key
     return key.replace("_", " ").title()
+
+
+def _value_column(ax: Axes, labels: list[str]) -> None:
+    """Keep one row per bar, with the entire text column beyond the grid and frame."""
+    for row, label in enumerate(labels):
+        ax.annotate(
+            label, (1, row), xycoords=ax.get_yaxis_transform(),
+            xytext=(8, 0), textcoords="offset points", annotation_clip=False,
+            ha="left", va="center", color="black", fontsize=max(16, VIZ_CONFIG["font_size"] - 2),
+        )
 
 
 def plot_hypothesis_dashboard(
@@ -58,7 +70,7 @@ def plot_hypothesis_dashboard(
         return output_path
 
     # Sort hypotheses by score so the highest is at the top of the chart
-    sorted_pairs = sorted(scores.items(), key=lambda x: x[1])
+    sorted_pairs = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     hypotheses = [p[0] for p in sorted_pairs]
     values = [p[1] for p in sorted_pairs]
 
@@ -76,43 +88,20 @@ def plot_hypothesis_dashboard(
         fontsize=max(VIZ_CONFIG["font_size"] - 1, 16),
     )
 
-    # Add score labels
-    for i, (val, hyp) in enumerate(zip(values, hypotheses)):
-        offset = 0.02 if val >= 0 else -0.02
-        ha = "left" if val >= 0 else "right"
-        ax.text(
-            val + offset,
-            i,
-            f"{val:+.2f}",
-            va="center",
-            ha=ha,
-            fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
-            fontweight="bold",
-        )
+    _value_column(ax, [f"{value:+.2f}" for value in values])
 
     # Neutral line
     ax.axvline(x=0, color="black", linewidth=1.0, linestyle="-")
 
-    ax.set_xlim(-1.1, 1.1)
+    ax.set_xticks([-1, -0.5, 0, 0.5, 1])
+    ax.set_xlim(-1.04, 1.04)
     ax.set_xlabel("Evidence Score", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        "Hypothesis Evidence Dashboard",
-        pad=32,
+        f"Evidence scores · hypotheses shown = {len(scores)}",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
     )
-    # Add N= subtitle
-    n_hypotheses = len(scores)
-    ax.text(
-        0.5,
-        1.0,
-        f"N = {n_hypotheses} hypotheses",
-        transform=ax.transAxes,
-        ha="center",
-        va="bottom",
-        fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
-        color="gray",
-    )
+    ax.set_axisbelow(True)
     ax.grid(axis="x", alpha=VIZ_CONFIG["grid_alpha"])
     ax.invert_yaxis()
 
@@ -129,7 +118,7 @@ def plot_evidence_timeline(
 ) -> Path:
     """Line chart showing hypothesis score evolution over time.
 
-    One line per hypothesis, with distinct colors from the palette.
+    Separate rows keep coincident and single observations visible.
     A horizontal dashed line at y=0 marks the neutral boundary.
 
     Args:
@@ -143,40 +132,33 @@ def plot_evidence_timeline(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    fig, ax = plt.subplots(figsize=VIZ_CONFIG["figure_size"], dpi=VIZ_CONFIG["dpi"])
-
-    if not yearly_scores:
+    series = [(key, data) for key, data in yearly_scores.items() if data]
+    if not series:
+        fig, ax = plt.subplots(figsize=VIZ_CONFIG["figure_size"], dpi=VIZ_CONFIG["dpi"])
         ax.text(0.5, 0.5, "No temporal evidence data", ha="center", va="center", fontsize=VIZ_CONFIG["font_size"])
         ax.set_axis_off()
         fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
         plt.close(fig)
         return output_path
 
-    palette = VIZ_CONFIG["palette"]
-
-    for i, (hypothesis, year_data) in enumerate(yearly_scores.items()):
-        if not year_data:
-            continue
-        years = sorted(year_data.keys())
-        values = [year_data[y] for y in years]
-        color = palette[i % len(palette)]
-        label = _format_hypothesis_label(hypothesis)
-        ax.plot(years, values, color=color, linewidth=2.0, marker="o", markersize=5, label=label, alpha=0.85)
-
-    # Neutral line and shaded region
-    ax.axhline(y=0, color="black", linewidth=1.0, linestyle="--", alpha=0.6)
-    ax.axhspan(-0.1, 0.1, color="gray", alpha=0.1, zorder=0)
-
-    ax.set_ylim(-1.1, 1.1)
-    ax.set_xlabel("Year", fontsize=VIZ_CONFIG["font_size"])
-    ax.set_ylabel("Cumulative Evidence Score", fontsize=VIZ_CONFIG["font_size"])
-    ax.set_title(
-        "Hypothesis Evidence Over Time",
-        fontsize=VIZ_CONFIG["title_size"],
-        fontweight="bold",
+    width, height = VIZ_CONFIG["figure_size"]
+    fig, axes = plt.subplots(
+        len(series), 1, sharex=True, squeeze=False,
+        figsize=(width, max(height, 2.1 * len(series))), dpi=VIZ_CONFIG["dpi"],
     )
-    ax.legend(loc="best", fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), framealpha=0.9)
-    ax.grid(alpha=VIZ_CONFIG["grid_alpha"])
+    for ax, (hypothesis, year_data) in zip(axes[:, 0], series, strict=True):
+        years = sorted(year_data)
+        ax.plot(
+            years, [year_data[y] for y in years], color=VIZ_CONFIG["palette"][0],
+            linewidth=2, marker="o", markersize=7, zorder=3,
+        )
+        ax.axhline(0, color="black", linewidth=1, linestyle="--")
+        ax.set_yticks([-1, 0, 1])
+        ax.set_ylim(-1.3, 1.3)
+        ax.set_title(_format_hypothesis_label(hypothesis), loc="left", fontsize=16)
+    axes[-1, 0].xaxis.set_major_locator(MaxNLocator(integer=True))
+    axes[-1, 0].set_xlabel("Publication year", fontsize=VIZ_CONFIG["font_size"])
+    fig.suptitle("Cumulative evidence scores", fontsize=VIZ_CONFIG["title_size"], fontweight="bold")
 
     plt.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
@@ -255,23 +237,19 @@ def plot_assertion_type_breakdown(
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
     )
-    ax.legend(loc="lower right", fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), framealpha=0.9)
+    fig.legend(
+        loc="upper center", bbox_to_anchor=(0.5, 0), ncol=3, frameon=False,
+        fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
+    )
+    ax.set_axisbelow(True)
     ax.grid(axis="x", alpha=VIZ_CONFIG["grid_alpha"])
     ax.invert_yaxis()
 
-    # Total count and support% labels at bar ends
-    for i, h in enumerate(hypotheses):
-        total = sum(assertion_counts[h].get(k, 0) for k in ("supports", "contradicts", "neutral"))
-        sup = assertion_counts[h].get("supports", 0)
-        pct = 100 * sup / total if total > 0 else 0
-        ax.text(
-            total + max(1, max(supports) + max(contradicts) + max(neutrals)) * 0.01,
-            i,
-            f"{total} ({pct:.0f}% support)",
-            va="center",
-            fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
-            fontweight="bold",
-        )
+    labels = []
+    for sup, con, neutral in zip(supports, contradicts, neutrals, strict=True):
+        total = sup + con + neutral
+        labels.append(f"{total} ({sup / total:.0%} support)" if total else "0")
+    _value_column(ax, labels)
 
     plt.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
@@ -286,7 +264,7 @@ def plot_assertion_summary(
     hypothesis_counts: dict[str, int],
     output_path: Path,
 ) -> Path:
-    """Summary panel with assertion statistics: total count, type pie, and per-hypothesis bars.
+    """Show assertion type counts and shares above per-hypothesis counts.
 
     Args:
         total_assertions: Total number of assertions extracted.
@@ -301,59 +279,31 @@ def plot_assertion_summary(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 7), dpi=VIZ_CONFIG["dpi"])
-
-    # Left panel: Type breakdown pie chart
+    fig, (ax1, ax2) = plt.subplots(
+        2, 1, figsize=(11, 9), height_ratios=(3, max(3, len(hypothesis_counts))), dpi=VIZ_CONFIG["dpi"],
+    )
     if type_counts and total_assertions > 0:
-        labels = []
-        sizes = []
-        colors_pie = {"supports": "#009E73", "contradicts": "#D55E00", "neutral": "#56B4E9"}
-        for t in ["supports", "contradicts", "neutral"]:
-            count = type_counts.get(t, 0)
-            if count > 0:
-                labels.append(t.title())
-                sizes.append(count)
-
-        pie_colors = [colors_pie.get(l.lower(), "#999999") for l in labels]
-        wedges, texts, autotexts = ax1.pie(
-            sizes,
-            labels=labels,
-            colors=pie_colors,
-            autopct="%1.1f%%",
-            startangle=140,
-            pctdistance=0.85,
-        )
-        for text in texts:
-            text.set_fontsize(max(VIZ_CONFIG["font_size"] - 2, 16))
-        for autotext in autotexts:
-            autotext.set_fontsize(max(VIZ_CONFIG["font_size"] - 3, 16))
+        types = ("supports", "contradicts", "neutral")
+        sizes = [type_counts.get(key, 0) for key in types]
+        ax1.barh([key.title() for key in types], sizes, height=0.6, color=["#009E73", "#D55E00", "#56B4E9"])
+        _value_column(ax1, [f"{count} ({count / total_assertions:.1%})" for count in sizes])
+        ax1.invert_yaxis()
         ax1.set_title(
             f"Assertion Types (N={total_assertions:,})",
-            fontsize=VIZ_CONFIG["title_size"],
-            fontweight="bold",
+            fontsize=VIZ_CONFIG["title_size"], fontweight="bold",
         )
     else:
         ax1.text(0.5, 0.5, "No assertions", ha="center", va="center", fontsize=VIZ_CONFIG["font_size"])
         ax1.set_axis_off()
 
-    # Right panel: Per-hypothesis assertion counts
     if hypothesis_counts:
         hyps = list(hypothesis_counts.keys())
         counts = list(hypothesis_counts.values())
         colors_bar = [VIZ_CONFIG["palette"][i % len(VIZ_CONFIG["palette"])] for i in range(len(hyps))]
 
         y_pos = range(len(hyps))
-        bars = ax2.barh(y_pos, counts, color=colors_bar, edgecolor="white", linewidth=0.5, height=0.6)
-
-        # Add count labels
-        for bar, count in zip(bars, counts):
-            ax2.text(
-                bar.get_width() + max(counts) * 0.01,
-                bar.get_y() + bar.get_height() / 2,
-                str(count),
-                va="center",
-                fontsize=max(VIZ_CONFIG["font_size"] - 2, 16),
-            )
+        ax2.barh(y_pos, counts, color=colors_bar, edgecolor="white", linewidth=0.5, height=0.6)
+        _value_column(ax2, [str(count) for count in counts])
 
         ax2.set_yticks(list(y_pos))
         ax2.set_yticklabels(

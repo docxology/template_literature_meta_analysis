@@ -8,14 +8,13 @@ persists to JSONL.
 ## Components
 
 ### `models.py`
-Core data structures: `Paper`, `Author`, `Citation`. `Paper.canonical_id` returns the best
-available identifier in priority order: DOI > arXiv ID > Semantic Scholar ID > OpenAlex ID >
-SHA256(title). `Paper.metadata_completeness` counts populated optional fields — used by corpus
-merge to select the richer version of duplicate papers. Serializes to/from JSON dicts.
+The core data structures are `Paper`, `Author` and `Citation`.
+`Paper.canonical_id` uses the identifier order below. The corpus uses
+`Paper.metadata_completeness` to select the richer version of a duplicate.
 
 Key fields on `Paper`:
-- `title, abstract, year` — always populated
-- `doi, arxiv_id, s2_id, openalex_id` — identifier cascade
+- `title, abstract, year` — searches require a nonblank title. The abstract can be empty and the year unknown.
+- `doi, pmid, arxiv_id, s2_id, openalex_id` — identifier cascade
 - `citation_count` — used in hypothesis scoring weight `log(1 + citations)`
 - `references: list[str]` — raw reference strings for citation network resolution
 - `pdf_url, is_open_access` — used by the opt-in full-text ingestion stage
@@ -35,7 +34,7 @@ Key methods:
 - `save(path)` / `Corpus.load(path)` — JSONL I/O
 
 ### `arxiv_client.py`
-Searches arXiv Atom API (`http://export.arxiv.org/api/query`). Pagination: 100 results per page.
+Searches arXiv Atom API (`https://export.arxiv.org/api/query`). Pagination: 100 results per page.
 Rate limiting: 3s between requests. Retries: 3 attempts with exponential backoff. Parses XML
 Atom format; strips version suffix from arXiv IDs for deduplication canonicalization.
 
@@ -43,7 +42,7 @@ Atom format; strips version suffix from arXiv IDs for deduplication canonicaliza
 
 ### `semantic_scholar.py`
 Searches Semantic Scholar Graph API (`/paper/search`). Offset pagination: 100 per page.
-Retries on 429/5xx (max 2 attempts). Returns rich metadata including reference IDs for citation
+Uses the shared GET retry policy below. Returns rich metadata including reference IDs for citation
 network construction.
 
 - `search_semantic_scholar(query, max_results, base_url, session) -> list[Paper]`
@@ -65,10 +64,17 @@ covering journal articles, books, and conference proceedings.
 - `search_crossref(query, max_results, base_url, session) -> list[Paper]`
 
 ### `pubmed_client.py`
-Searches NCBI Entrez `esearch`/`efetch` (biomedical literature). Keyless; an optional API
-key raises the NCBI usage-policy rate limit. `retstart`/`retmax` pagination.
+The search uses NCBI Entrez `esearch` with a result limit, then `efetch` in
+batches. Only IDs in the requested search prefix are eligible for fetching,
+even if some of those slots are invalid. Each fetch checks the entire batch
+against the requested IDs. Only the primary citation PMID and the article's
+own PubMed IDs can establish its identity. All nonblank values must agree.
+IDs on cited papers are ignored. Each requested PMID can contribute at most
+one record. Duplicate, unexpected or missing identities make the batch
+incomplete. A single article without an identifier can still be retained for
+a one-ID request. Its identity remains unverified and the outcome is degraded.
 
-- `search_pubmed(query, max_results, esearch_base_url, efetch_base_url, session) -> list[Paper]`
+- `search_pubmed(query, max_results, esearch_url, efetch_url, session) -> list[Paper]`
 
 ### `sovietrxiv_client.py`
 Unified client for SovietRxiv/RussiaRxiv (translated Soviet-era preprints from Math-Net.Ru
@@ -86,9 +92,11 @@ PMC, patents, and preprints). Single-request pagination via `pageSize` (capped a
 
 ### `biorxiv_client.py`
 Queries the shared bioRxiv/medRxiv `details/{server}/{interval}/{cursor}/json` endpoint.
-Not free-text search: walks a date window page by page (100/page, cursor-based) and keeps
-only items whose title+abstract match every query term (client-side filter). `server`
-selects `"biorxiv"` or `"medrxiv"`.
+The client filters titles and abstracts locally. Required terms and quoted
+phrases form a group. `OR` separates alternatives. If the reported archive
+size exceeds the 20-page budget, the first page supplies a total and the
+remaining requests walk backward from the newest page. Missing totals require
+forward pagination. The engines share this policy and retain separate labels.
 
 - `search_biorxiv(query, max_results, base_url, session, server) -> list[Paper]`
 
@@ -100,11 +108,11 @@ across all ten engines.
 - `QueryRouter.route(query, available_sources) -> QueryRoute`
 
 ### `engine_dispatch.py`
-Declarative engine-enablement registry: `ENGINE_SPECS` enumerates all ten engines (name, CLI
-skip-flag, config-toggle key) as a single source of truth, and `engine_enabled()` evaluates the
-skip-flag / config-toggle / hermetic-injection gating for a given spec. `dispatch_ordered()` is
-the piece actually wired into `search_runner.py` today — it invokes each engine's runner closure
-in the query router's chosen order, skipping any key with no registered runner.
+`ENGINE_SPECS` lists the ten engines, their CLI skip flags and config keys.
+The standalone `engine_enabled()` helper exempts arXiv, Semantic Scholar and
+OpenAlex from its injection check. The runner uses `dispatch_ordered()`
+to invoke registered engines in the query router's chosen order. Each of the
+ten engines checks its own supplied endpoints.
 
 - `EngineSpec(name, skip_flag, config_key).enabled(args, engines, *, fast_api, injected) -> bool`
 - `engine_enabled(spec, args, engines, *, fast_api, url_injected) -> bool`
@@ -144,29 +152,94 @@ Corpus-level metrics and routing summary helper used by the stage-07 evaluation 
 
 ## Deduplication Strategy
 
-Papers are deduplicated by canonical ID across all ten sources. When the same paper appears
-from multiple sources (common for preprints that also appear in Semantic Scholar, OpenAlex,
-Crossref, or a biomedical aggregator), `Corpus.add()` retains the version with the highest
-`metadata_completeness` score. The cascade:
+Across all ten sources, `Corpus.add()` keeps the record with higher
+`metadata_completeness` when the canonical IDs agree. It chooses the first
+available identifier in this order.
 
 ```
-DOI (most stable) > arXiv ID > S2 ID > OpenAlex ID > title hash (last resort)
+DOI > PMID > arXiv ID > Semantic Scholar ID > OpenAlex ID > title hash
 ```
 
-SovietRxiv/ChinaRxiv expose no DOI in their unified API, so those records fall back to the
-title-hash tier; they still merge correctly against a DOI-bearing duplicate from another engine
-because the title hash is computed identically on both sides. Title-hash collisions are rare but
-possible for very short titles. The corpus JSONL includes the source-of-record ID so
-deduplication decisions can be audited.
+The fallback uses the first 16 hexadecimal characters of SHA-1 over the
+lowercased, trimmed title in UTF-8. Different titles can share a key.
+SovietRxiv and ChinaRxiv records can receive a title key while another
+version has a DOI. A later comparison of normalized titles and author
+signatures can merge records with different keys.
 
 ## Output
 
 `output/data/corpus.jsonl` — one JSON object per line, each representing a `Paper`.
 `output/data/literature_evaluation.json` — corpus summary from the stage-07 evaluation harness.
 `output/data/bibliography.bib` — unified BibTeX export from `scripts/09_export_bibliography.py`.
-Corpus size, engine mix, and year range vary per run/topic — see the generated
-`retrieval_report.json` and the manuscript's injected `{{N_ENGINES}}`/`{{CORPUS_SIZE}}`
-variables for the authoritative figures of the most recent run, rather than a hand-maintained
-count here.
+The runner writes `retrieval_report.json` and `retrieval_run_manifest.json`.
+The original `status` field remains compatible with manuscript extraction.
+New observations distinguish these outcomes.
+
+| `status` | `outcome` | Meaning |
+| --- | --- | --- |
+| `ok` | `complete` | Returned records within the requested limit |
+| `ok` | `empty` | Completed the requested search with zero matches |
+| `partial` | `degraded` | Incomplete results, possibly zero matches |
+| `error` | `degraded` | Search failed without usable records |
+| `skipped` | `skipped` | No search attempted |
+
+Only HTTP 200 can supply a result page. The helper rejects pending responses,
+partial representations and redirects before reading their bodies. It never
+follows a redirect. Failures on later pages leave earlier usable records
+available. A wrong echoed offset in arXiv or Semantic Scholar invalidates
+that page. An oversized result page degrades the search. Only the requested
+prefix is eligible, or the first 100 slots for a fixed-size preprint page.
+The client stops paging and can still fetch the eligible PubMed IDs.
+A wrong next offset or a continuation at the declared total in Semantic
+Scholar keeps the page's usable rows and marks the search incomplete.
+
+A short page can have a valid continuation. Offsets count raw provider slots,
+including rejected rows. Records must serialize to strict UTF-8, including
+nested author and reference data. An escaped lone surrogate, missing title
+or negative citation count degrades a scan with `invalid_record`. Other valid
+rows remain available. Malformed UTF-8 on the wire invalidates the JSON page.
+Preprint records are checked before local query matching. Reaching the
+requested limit can complete a search even if more hits exist. An impossible
+total or an exhausted scan budget can still produce a partial result.
+
+Both files carry `returned_count` (the existing `fetched` count before merging
+and filtering), `new_records`, `duplicates` and `elapsed_ms` through the merge.
+If merging raises, counts cover only the merged prefix. The report also
+retains `elapsed_seconds`. Durations vary between runs. A degraded row has
+`truncated` set, a bounded `truncated_reason`, and an `error_kind` from
+`rate_limited`, `http_error`, `auth`, `timeout`, `transport`, `parse_error`,
+`page_limit` or `unexpected`. The existing `detail` field keeps the HTTP
+code, exception class or pagination reason.
+
+`attempts`, `retries` and `rate_limit_hits` count shared-helper activity
+across all pages and batches of one engine query. Skips have zero attempts.
+Legacy callables can leave the number unknown. `http_status` describes the
+last response headers, even if the body failed. It is null when the last
+attempt received no response. Counts exclude retries inside custom adapters.
+
+Each GET has at most three helper attempts for HTTP 429, 500, 502, 503, 504
+and transient transport failures. The helper checks status and `Retry-After`
+before reading any body. It closes discarded responses and retries interrupted
+HTTP 200 reads within the same budget. Explicit streaming callers own their
+subsequent reads. Backoff includes jitter. A valid interval or HTTP date sets
+a minimum wait for a retry. Above 30 seconds the helper stops instead of
+retrying early. Invalid hints use normal backoff. `retry_after_seen` records
+header presence. `retry_after_exceeded` records the wait cap and
+`retry_exhausted` the attempt cap. A recovered request retains its counters
+and can complete successfully. The retry budget applies to one GET. It
+does not enforce a provider-wide cooldown across queries. Simulated waits
+in local tests cannot establish the timing of live requests.
+
+Supplying any URL to the runner restricts it to the supplied endpoints.
+PubMed requires both URLs. Both receipts record `wait_mode`. The runner uses
+`simulated_loopback` only when every supplied endpoint is local. Otherwise
+it uses `normal` waits. A newly documented resume without retrieval uses
+`not_attempted`. Historical receipts retain their original fields. A zero
+without corroborating diagnostics cannot establish a rate limit or a genuine
+empty result.
+
+The manuscript uses `{{RETRIEVAL_SUMMARY}}` for observed coverage and
+`{{N_ENGINES}}` for configuration. Multiple arXiv query rows count as one
+engine. A positive fetched count precedes corpus filtering and de-duplication.
 
 See [AGENTS.md](../../src/literature/AGENTS.md) for agent constraints and extension guidance.

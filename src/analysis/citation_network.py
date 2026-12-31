@@ -66,6 +66,8 @@ def _top_scores(scores: dict[str, float], top_n: int = 10) -> dict[str, float]:
     nodes ordered by descending score with the node id as a stable tiebreaker, so
     both membership and order are reproducible regardless of FP summation order.
     """
+    if any(not math.isfinite(float(score)) for score in scores.values()):
+        raise ValueError("A ranking contains a nonfinite centrality score")
     rounded = {node: round(float(score), _SCORE_PRECISION) for node, score in scores.items()}
     ranked = sorted(rounded.items(), key=lambda kv: (-kv[1], kv[0]))
     return {node: score for node, score in ranked[:top_n]}
@@ -92,11 +94,13 @@ def compute_network_metrics(
             avg_out_degree: Average out-degree
             pagerank: Dict of top-10 nodes by PageRank score
             connected_components: Number of weakly connected components
+            metric_status: Computed or unavailable for each ranking and coefficient.
+                Empty rankings and null coefficients never denote measured zeros.
     """
     num_nodes = graph.number_of_nodes()
     num_edges = graph.number_of_edges()
 
-    density = nx.density(graph)
+    density = nx.density(graph) if num_nodes > 1 else None
 
     if num_nodes > 0:
         in_degrees = [d for _, d in graph.in_degree()]
@@ -106,10 +110,8 @@ def compute_network_metrics(
         max_in_degree = max(in_degrees) if in_degrees else 0
         max_out_degree = max(out_degrees) if out_degrees else 0
     else:
-        avg_in_degree = 0.0
-        avg_out_degree = 0.0
-        max_in_degree = 0
-        max_out_degree = 0
+        avg_in_degree = avg_out_degree = None
+        max_in_degree = max_out_degree = None
 
     # PageRank and HITS.
     #
@@ -120,19 +122,15 @@ def compute_network_metrics(
     # ties deterministically by node id, so both the top-10 membership AND its order
     # are stable across runs. The rounding is well below any analytically meaningful
     # precision (~1e-12 on scores of order 1e-1).
-    if num_nodes > 0:
-        pagerank = _top_scores(nx.pagerank(graph))
+    pagerank = _top_scores(nx.pagerank(graph)) if num_nodes else {}
+    hubs: dict[str, float] = {}
+    authorities: dict[str, float] = {}
+    if num_nodes > 1 and num_edges:
         try:
             h, a = nx.hits(graph, max_iter=hits_max_iter, tol=hits_tol)
-            hubs = _top_scores(h)
-            authorities = _top_scores(a)
+            hubs, authorities = _top_scores(h), _top_scores(a)
         except _CENTRALITY_ERRORS as e:
             logger.error("HITS algorithm failed: %s", e)
-            hubs = {}
-            authorities = {}
-    else:
-        pagerank = {}
-        hubs, authorities = {}, {}
 
     # Weakly connected components
     if num_nodes > 0:
@@ -144,7 +142,7 @@ def compute_network_metrics(
     betweenness: dict[str, float] = {}
     closeness: dict[str, float] = {}
     degree_assortativity: float | None = None
-    avg_clustering: float = 0.0
+    avg_clustering: float | None = None
 
     if num_nodes > 1:
         # Betweenness: cap to top nodes for large graphs (O(VE) complexity)
@@ -173,11 +171,24 @@ def compute_network_metrics(
                 logger.warning("Degree assortativity failed: %s", e)
 
         try:
-            avg_clustering = float(nx.average_clustering(graph.to_undirected()))
+            clustering = float(nx.average_clustering(graph.to_undirected()))
+            avg_clustering = clustering if math.isfinite(clustering) else None
         except _CENTRALITY_ERRORS as e:
             logger.warning("Average clustering failed: %s", e)
 
+    rankings = {
+        "pagerank": pagerank,
+        "hubs": hubs,
+        "authorities": authorities,
+        "betweenness": betweenness,
+        "closeness": closeness,
+    }
     return {
+        "metric_status": {
+            **{name: "computed" if rows else "unavailable" for name, rows in rankings.items()},
+            "degree_assortativity": "computed" if degree_assortativity is not None else "unavailable",
+            "avg_clustering": "computed" if avg_clustering is not None else "unavailable",
+        },
         "num_nodes": num_nodes,
         "num_edges": num_edges,
         "density": density,
@@ -185,12 +196,8 @@ def compute_network_metrics(
         "avg_out_degree": avg_out_degree,
         "max_in_degree": max_in_degree,
         "max_out_degree": max_out_degree,
-        "pagerank": pagerank,
-        "hubs": hubs,
-        "authorities": authorities,
         "connected_components": connected_components,
-        "betweenness": betweenness,
-        "closeness": closeness,
+        **rankings,
         "degree_assortativity": degree_assortativity,
         "avg_clustering": avg_clustering,
     }

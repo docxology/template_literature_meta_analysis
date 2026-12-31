@@ -29,13 +29,15 @@ from template_literature_meta_analysis.config import (
 
 def parse_args() -> argparse.Namespace:
     """Parse args."""
-    parser = argparse.ArgumentParser(description="Run meta-analysis pipeline on Active Inference corpus.")
+    parser = argparse.ArgumentParser(
+        description="Analyze a prepared corpus. Use the fixture generator with --demo for synthetic charts."
+    )
     parser.add_argument("--corpus", type=str, default=str(DEFAULT_CORPUS_PATH))
     parser.add_argument("--output-dir", type=str, default=str(DEFAULT_OUTPUT_DIR))
     parser.add_argument("--n-topics", type=int, default=DEFAULT_N_TOPICS)
     parser.add_argument("--max-features", type=int, default=DEFAULT_MAX_FEATURES)
     parser.add_argument("--min-year", type=int, default=DEFAULT_MIN_YEAR)
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument("--seed", type=int, choices=(DEFAULT_SEED,), default=DEFAULT_SEED, help="Fixed NMF seed")
     parser.add_argument(
         "--log-level",
         default="INFO",

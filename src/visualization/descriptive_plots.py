@@ -64,29 +64,28 @@ def plot_citation_distribution(
 
     bars = ax.bar(labels, counts, color=colors[: len(labels)], edgecolor="white", linewidth=0.5)
 
-    for bar, count in zip(bars, counts):
-        if count > 0:
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + max(counts) * 0.02,
-                str(count),
-                ha="center",
-                va="bottom",
-                fontsize=VIZ_CONFIG["font_size"] - 3,
-                fontweight="bold",
-            )
-
     ax.set_xlabel("Citation Count Bucket", fontsize=VIZ_CONFIG["font_size"])
-    ax.set_ylabel("Number of Papers", fontsize=VIZ_CONFIG["font_size"])
+    ax.set_ylabel("Analyzed records", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        f"Citation Distribution (Gini = {gini:.3f}, N = {n:,}, Total = {total:,})",
+        f"Recorded citation counts\nGini = {gini:.3f}   ·   N = {n:,}   ·   Total = {total:,}",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
         pad=12,
     )
-    ax.tick_params(axis="x", labelsize=VIZ_CONFIG["font_size"] - 2)
+    ax.tick_params(axis="x", labelsize=max(16, VIZ_CONFIG["font_size"] - 2))
     ax.tick_params(axis="y", labelsize=VIZ_CONFIG["tick_size"])
-    plt.tight_layout()
+    fig.tight_layout()
+    # Reserve the measured ink height plus point gaps above the bar and below the spine.
+    labels_above = ax.bar_label(
+        bars, labels=[str(count) if count else "" for count in counts],
+        padding=5, fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), fontweight="bold",
+    )
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    reserve = max(text.get_window_extent(renderer).height for text in labels_above) + renderer.points_to_pixels(12)
+    if 2 * reserve > ax.bbox.height:
+        fig.set_figheight(fig.get_figheight() * 2 * reserve / ax.bbox.height)
+    ax.set_ylim(0, (max(counts) or 1) / (1 - reserve / ax.bbox.height))
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
     plt.close(fig)
     logger.info("Citation distribution saved: %s", output_path)
@@ -113,7 +112,11 @@ def plot_top_venues(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     apply_visual_style()
 
-    venues = stats.get("counts_by_venue", {})
+    venues = {
+        name: count
+        for name, count in stats.get("counts_by_venue", {}).items()
+        if isinstance(name, str) and name.strip() not in ("", "&NA;")
+    }
     fig, ax = plt.subplots(figsize=_FIG_SIZE, dpi=VIZ_CONFIG["dpi"])
 
     if not venues:
@@ -139,11 +142,11 @@ def plot_top_venues(
 
     ax.barh(y_pos, counts, color=colors[: len(labels)], edgecolor="white", linewidth=0.5)
     ax.set_yticks(y_pos)
-    ax.set_yticklabels(labels, fontsize=VIZ_CONFIG["font_size"] - 3)
+    ax.set_yticklabels(labels, fontsize=max(VIZ_CONFIG["font_size"] - 2, 16))
     ax.invert_yaxis()
-    ax.set_xlabel("Number of Papers", fontsize=VIZ_CONFIG["font_size"])
+    ax.set_xlabel("Analyzed records", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        f"Top {len(labels)} Publication Venues",
+        f"Recorded venue strings (n = {len(labels)})",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
         pad=12,
@@ -161,7 +164,7 @@ def plot_author_productivity(
     output_path: Path,
     top_n: int = 20,
 ) -> Path:
-    """Plot top authors by publication count as a horizontal bar chart.
+    """Show records per name string in the supplied ranking, after missing labels are omitted.
 
     Args:
         author_data: List of ``[name, count]`` pairs from
@@ -178,6 +181,12 @@ def plot_author_productivity(
 
     fig, ax = plt.subplots(figsize=_FIG_SIZE, dpi=VIZ_CONFIG["dpi"])
 
+    # Use the same exclusions as the name table, without consolidating aliases.
+    author_data = [
+        row for row in author_data
+        if isinstance(row, (list, tuple)) and len(row) >= 2
+        and isinstance(row[0], str) and row[0].strip() not in ("", "&NA;")
+    ]
     if not author_data:
         ax.text(
             0.5,
@@ -193,7 +202,7 @@ def plot_author_productivity(
         return output_path
 
     top_authors = author_data[:top_n]
-    labels = [a[0][:30] for a in top_authors]  # Truncate long author names
+    labels = [row[0][:30] for row in top_authors]
     counts = [a[1] for a in top_authors]
 
     y_pos = np.arange(len(labels))
@@ -201,11 +210,11 @@ def plot_author_productivity(
 
     ax.barh(y_pos, counts, color=colors[: len(labels)], edgecolor="white", linewidth=0.5)
     ax.set_yticks(y_pos)
-    ax.set_yticklabels(labels, fontsize=VIZ_CONFIG["font_size"] - 3)
+    ax.set_yticklabels(labels, fontsize=max(VIZ_CONFIG["font_size"] - 2, 16))
     ax.invert_yaxis()
-    ax.set_xlabel("Number of Papers", fontsize=VIZ_CONFIG["font_size"])
+    ax.set_xlabel("Analyzed records", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        f"Top {len(labels)} Authors by Publication Count",
+        f"Recorded author strings (n = {len(labels)})",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
         pad=12,
@@ -222,7 +231,7 @@ def plot_similarity_heatmap(
     similar_pairs: list,
     output_path: Path,
 ) -> Path:
-    """Plot top similar document pairs as a ranked bar chart.
+    """Plot the supplied directed query-to-neighbor rows with a full identifier key.
 
     Args:
         similar_pairs: List of ``{"paper_a", "paper_b", "similarity"}`` dicts
@@ -252,9 +261,12 @@ def plot_similarity_heatmap(
         plt.close(fig)
         return output_path
 
-    # Take top 15 pairs
+    # The analysis supplies a bounded, directed ranking, not an all-pairs matrix.
     pairs = similar_pairs[:15]
-    labels = [f"{p['paper_a'][:15]}… — {p['paper_b'][:15]}…" for p in pairs]
+    # Keep reverse directions and the upstream order. Prefixes need not be unique.
+    identifiers = sorted({p[key] for p in pairs for key in ("paper_a", "paper_b")})
+    codes = {paper: f"{i:02d}" for i, paper in enumerate(identifiers, 1)}
+    labels = [f"{codes[p['paper_a']]} → {codes[p['paper_b']]}" for p in pairs]
     scores = [p["similarity"] for p in pairs]
 
     y_pos = np.arange(len(labels))
@@ -262,21 +274,25 @@ def plot_similarity_heatmap(
 
     ax.barh(y_pos, scores, color=colors[: len(labels)], edgecolor="white", linewidth=0.5)
     ax.set_yticks(y_pos)
-    ax.set_yticklabels(labels, fontsize=VIZ_CONFIG["font_size"] - 4)
+    ax.set_yticklabels(labels, fontsize=max(VIZ_CONFIG["font_size"] - 2, 16))
     ax.invert_yaxis()
     ax.set_xlabel("Cosine Similarity", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        f"Top {len(labels)} Most Similar Document Pairs",
+        f"Directed matches · first {len(labels)} query → neighbor rows",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
         pad=12,
     )
-    ax.set_xlim(0, 1.0)
+    ax.set_xlim(-1 if min(scores) < 0 else 0, 1.0)
+    fig.text(
+        0.04, 0, "\n".join(f"{code}   {paper}" for paper, code in codes.items()),
+        va="top", fontsize=max(VIZ_CONFIG["font_size"] - 2, 16), parse_math=False,
+    )
     ax.tick_params(axis="x", labelsize=VIZ_CONFIG["tick_size"])
     plt.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
     plt.close(fig)
-    logger.info("Similarity heatmap saved: %s", output_path)
+    logger.info("Neighbor ranking saved: %s", output_path)
     return output_path
 
 
@@ -285,7 +301,7 @@ def plot_entity_bar_chart(
     output_path: Path,
     top_n: int = 20,
 ) -> Path:
-    """Plot top named entities as a horizontal bar chart.
+    """Plot mention counts for extracted candidate strings, including headings.
 
     Args:
         entities: Dict mapping entity name to count from ``entities.json``.
@@ -324,11 +340,11 @@ def plot_entity_bar_chart(
 
     ax.barh(y_pos, counts, color=colors[: len(labels)], edgecolor="white", linewidth=0.5)
     ax.set_yticks(y_pos)
-    ax.set_yticklabels(labels, fontsize=VIZ_CONFIG["font_size"] - 3)
+    ax.set_yticklabels(labels, fontsize=max(VIZ_CONFIG["font_size"] - 2, 16))
     ax.invert_yaxis()
-    ax.set_xlabel("Frequency", fontsize=VIZ_CONFIG["font_size"])
+    ax.set_xlabel("Mentions", fontsize=VIZ_CONFIG["font_size"])
     ax.set_title(
-        f"Top {len(labels)} Named Entities in Abstracts",
+        f"Top {len(labels)} candidate strings in abstracts",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
         pad=12,

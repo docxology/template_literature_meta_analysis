@@ -2,6 +2,7 @@
 
 The runner owns orchestration and provenance; this module owns the small
 adapter layer that turns each provider client into a common callable shape.
+Return client lists directly to preserve per-attempt diagnostics.
 Imports remain local to each factory so optional provider dependencies stay
 isolated from offline corpus and replay paths.
 """
@@ -31,14 +32,13 @@ def arxiv_search_fn(base_url: str | None, *, fast: bool) -> Callable[..., list[P
     rate_limit = 0.0 if fast else DEFAULT_RATE_LIMIT_SECONDS
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(
-            search_arxiv(
-                query,
-                max_results=max_results,
-                base_url=url,
-                rate_limit_seconds=rate_limit,
-                delay_override=delay,
-            )
+        return search_arxiv(
+            query,
+            max_results=max_results,
+            base_url=url,
+            rate_limit_seconds=rate_limit,
+            raise_on_error=False,
+            delay_override=delay,
         )
 
     return _search
@@ -52,7 +52,7 @@ def semantic_scholar_search_fn(base_url: str | None, *, fast: bool) -> Callable[
     delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(search_semantic_scholar(query, max_results=max_results, base_url=url, delay_override=delay))
+        return search_semantic_scholar(query, max_results=max_results, base_url=url, delay_override=delay)
 
     return _search
 
@@ -65,7 +65,7 @@ def openalex_search_fn(base_url: str | None, *, fast: bool) -> Callable[..., lis
     delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(search_openalex(query, max_results=max_results, base_url=url, delay_override=delay))
+        return search_openalex(query, max_results=max_results, base_url=url, delay_override=delay)
 
     return _search
 
@@ -75,10 +75,10 @@ def crossref_search_fn(base_url: str | None, *, fast: bool) -> Callable[..., lis
     from template_literature_meta_analysis.literature.crossref_client import CROSSREF_API_URL, search_crossref
 
     url = base_url or CROSSREF_API_URL
-    delay = 0.0 if fast else None
+    delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(search_crossref(query, max_results=max_results, base_url=url, delay_override=delay))
+        return search_crossref(query, max_results=max_results, base_url=url, delay_override=delay)
 
     return _search
 
@@ -98,10 +98,10 @@ def pubmed_search_fn(
 
     es = esearch_url or PUBMED_ESEARCH_URL
     ef = efetch_url or PUBMED_EFETCH_URL
-    delay = 0.0 if fast else None
+    delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(search_pubmed(query, max_results=max_results, esearch_url=es, efetch_url=ef, delay_override=delay))
+        return search_pubmed(query, max_results=max_results, esearch_url=es, efetch_url=ef, delay_override=delay)
 
     return _search
 
@@ -117,18 +117,16 @@ def sovietrxiv_search_fn(
     from template_literature_meta_analysis.literature.sovietrxiv_client import SOVIETRXIV_API_URL, search_sovietrxiv
 
     url = base_url or SOVIETRXIV_API_URL
-    delay = 0.0 if fast else None
+    delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(
-            search_sovietrxiv(
-                query,
-                max_results=max_results,
-                base_url=url,
-                api_email=api_email,
-                source=source,
-                delay_override=delay,
-            )
+        return search_sovietrxiv(
+            query,
+            max_results=max_results,
+            base_url=url,
+            api_email=api_email,
+            source=source,
+            delay_override=delay,
         )
 
     return _search
@@ -139,10 +137,10 @@ def europepmc_search_fn(base_url: str | None, *, fast: bool) -> Callable[..., li
     from template_literature_meta_analysis.literature.europepmc_client import EUROPEPMC_API_URL, search_europepmc
 
     url = base_url or EUROPEPMC_API_URL
-    delay = 0.0 if fast else None
+    delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(search_europepmc(query, max_results=max_results, base_url=url, delay_override=delay))
+        return search_europepmc(query, max_results=max_results, base_url=url, delay_override=delay)
 
     return _search
 
@@ -157,17 +155,15 @@ def biorxiv_search_fn(
     from template_literature_meta_analysis.literature.biorxiv_client import BIORXIV_API_URL, search_biorxiv
 
     url = base_url or BIORXIV_API_URL
-    delay = 0.0 if fast else None
+    delay = _fast_delay() if fast else None
 
     def _search(query: str, max_results: int = 100) -> list[Paper]:
-        return list(
-            search_biorxiv(
-                query,
-                max_results=max_results,
-                base_url=url,
-                delay_override=delay,
-                server=server,
-            )
+        return search_biorxiv(
+            query,
+            max_results=max_results,
+            base_url=url,
+            delay_override=delay,
+            server=server,
         )
 
     return _search

@@ -13,13 +13,13 @@ API reference: https://docs.openalex.org/
 from __future__ import annotations
 
 import logging
-import random
-import time
 from typing import Optional, Callable
 
 import requests
 
+from .http import request_with_retry
 from .models import Author, Paper
+from .search_result import SearchResult, page_total, response_json
 
 logger = logging.getLogger(__name__)
 
@@ -28,10 +28,6 @@ OPENALEX_API_URL = "https://api.openalex.org"
 
 # Pagination settings
 OPENALEX_PAGE_SIZE = 200  # OpenAlex max per_page
-
-# Retry settings
-MAX_RETRIES = 1
-RETRY_BASE_SECONDS = 10.0
 
 
 def _reconstruct_abstract(inverted_index: dict) -> str:
@@ -178,62 +174,13 @@ def _parse_openalex_work(data: dict) -> Paper:
     )
 
 
-def _request_with_retry(
-    http: requests.Session,
-    url: str,
-    params: dict,
-    max_retries: int = MAX_RETRIES,
-    delay_override: Optional[Callable[[float], None]] = None,
-) -> requests.Response:
-    """Make an HTTP GET request with retry on HTTP errors.
-
-    Uses exponential backoff with jitter.
-
-    Args:
-        http: requests.Session for the request.
-        url: URL to request.
-        params: Query parameters.
-        max_retries: Maximum number of retry attempts.
-        delay_override: Optional sleep function (test injection).
-
-    Returns:
-        Successful response object.
-
-    Raises:
-        requests.HTTPError: If all retries are exhausted.
-    """
-    sleep_fn = delay_override or time.sleep
-    response = None
-    for attempt in range(max_retries + 1):
-        response = http.get(url, params=params, timeout=30)
-        if response.status_code in (429, 500, 502, 503, 504):
-            wait = min(10.0, RETRY_BASE_SECONDS * (2**attempt) + random.uniform(0, 1))
-            logger.warning(
-                "OpenAlex HTTP %d (attempt %d/%d) — retrying in %.1fs",
-                response.status_code,
-                attempt + 1,
-                max_retries,
-                wait,
-            )
-            sleep_fn(wait)
-            continue
-        response.raise_for_status()
-        return response
-
-    # All retries exhausted
-    logger.error("OpenAlex retries exhausted after %d attempts", max_retries)
-    if response is not None:
-        response.raise_for_status()
-    raise requests.HTTPError("OpenAlex retries exhausted")  # pragma: no cover
-
-
 def search_openalex(
     query: str,
     max_results: int = 100,
     base_url: str = OPENALEX_API_URL,
     session: Optional[requests.Session] = None,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+) -> SearchResult:
     """Search OpenAlex for works matching a query.
 
     Uses cursor-based pagination to retrieve results beyond the first
@@ -246,20 +193,20 @@ def search_openalex(
         session: Optional requests.Session for connection reuse.
 
     Returns:
-        List of Paper objects from the search results.
-
-    Raises:
-        requests.HTTPError: If the API returns a non-2xx status after retries.
+        Collected papers with failure diagnostics if a page could not be read.
     """
     http = session or requests.Session()
-    all_papers: list[Paper] = []
+    all_papers = SearchResult()
 
     try:
         cursor = "*"  # OpenAlex initial cursor value
+        seen_cursors = {cursor}
+        total = None
         page_num = 0
 
-        while len(all_papers) < max_results:
-            page_size = min(OPENALEX_PAGE_SIZE, max_results - len(all_papers))
+        scanned = 0
+        while scanned < max_results:
+            page_size = min(OPENALEX_PAGE_SIZE, max_results - scanned)
             page_num += 1
 
             params = {
@@ -277,46 +224,42 @@ def search_openalex(
             )
 
             try:
-                response = _request_with_retry(
+                response = request_with_retry(
                     http,
+                    "GET",
                     f"{base_url}/works",
-                    params,
+                    params=params,
                     delay_override=delay_override,
+                    stats=all_papers.http,
                 )
-                result = response.json()
-            except requests.HTTPError as e:
-                logger.warning("OpenAlex search stopped early due to HTTP error (rate limit): %s", e)
-                break
+                payload = response_json(response)
+                items, received = all_papers.response_page(payload, "results", page_size)
+                all_papers.collect(items, _parse_openalex_work)
+                scanned += received
 
-            page_papers = [_parse_openalex_work(item) for item in result.get("results", [])]
-
-            if not page_papers:
-                logger.info(
-                    "OpenAlex page %d: no more results (total fetched: %d)",
-                    page_num,
-                    len(all_papers),
+                # A short page may still carry an explicit continuation.
+                meta = payload.get("meta", {})
+                if not isinstance(meta, dict):
+                    raise ValueError("Invalid pagination metadata")
+                total = page_total(meta.get("count"), total)
+                if total is not None and scanned > total:
+                    all_papers.truncate("inconsistent_total")
+                    break
+                if received > page_size:
+                    all_papers.truncate("overfull_page")
+                    break
+                if scanned >= max_results:
+                    break
+                next_cursor = all_papers.next_cursor(
+                    meta.get("next_cursor"), seen_cursors, received=received, total=total, scanned=scanned
                 )
+                if next_cursor is None:
+                    break
+                cursor = next_cursor
+            except (requests.RequestException, ValueError, TypeError, AttributeError, LookupError) as exc:
+                all_papers.fail(exc)
+                logger.warning("OpenAlex search stopped early: %s", all_papers.detail)
                 break
-
-            all_papers.extend(page_papers)
-            logger.info(
-                "OpenAlex page %d: fetched %d papers (total: %d)",
-                page_num,
-                len(page_papers),
-                len(all_papers),
-            )
-
-            if len(page_papers) < page_size:
-                logger.info("OpenAlex: received partial page, all results fetched")
-                break
-
-            # Get next cursor for pagination
-            meta = result.get("meta", {})
-            next_cursor = meta.get("next_cursor")
-            if not next_cursor:
-                logger.info("OpenAlex: no next cursor, pagination complete")
-                break
-            cursor = next_cursor
     finally:
         if session is None:
             http.close()
@@ -341,16 +284,16 @@ def get_work_by_doi(
         Paper object with metadata from OpenAlex.
 
     Raises:
-        requests.HTTPError: If the API returns a non-2xx status (e.g. 404).
+        requests.HTTPError: If the API returns a non-200 status (e.g. 404).
     """
     url = f"{base_url}/works/https://doi.org/{doi}"
 
     http = session or requests.Session()
     try:
-        response = _request_with_retry(http, url, {})
+        response = request_with_retry(http, "GET", url, params={})
     finally:
         if session is None:
             http.close()
 
     logger.debug("Retrieved work by DOI: %s", doi)
-    return _parse_openalex_work(response.json())
+    return _parse_openalex_work(response_json(response))

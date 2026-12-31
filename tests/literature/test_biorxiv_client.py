@@ -394,3 +394,43 @@ def test_search_biorxiv_stops_once_max_results_reached(httpserver: HTTPServer) -
 
 def test_default_api_url_constant() -> None:
     assert BIORXIV_API_URL == "https://api.biorxiv.org"
+
+
+def test_preprint_phrase_and_required_terms_are_one_alternative(httpserver: HTTPServer) -> None:
+    page = {
+        "collection": [
+            {"title": "Library map", "abstract": "Survey"},
+            {"title": "Map of a library", "abstract": "Survey"},
+            {"title": "Library map"},
+            {"title": "Catalogues"},
+        ]
+    }
+    httpserver.expect_request("/details/biorxiv/2013-01-01/2099-12-31/0/json").respond_with_json(page)
+    papers = search_biorxiv('"library map" AND survey OR catalogue', base_url=httpserver.url_for(""))
+    assert [paper.title for paper in papers] == ["Library map", "Catalogues"]
+
+
+def test_wide_window_uses_newest_pages_including_a_short_tail(httpserver: HTTPServer) -> None:
+    prefix = "/details/medrxiv/2013-01-01/2099-12-31"
+    httpserver.expect_ordered_request(f"{prefix}/0/json").respond_with_json(
+        {"messages": [{"status": "ok", "total": "4001"}], "collection": [{"title": "Old index"}] * 100}
+    )
+    httpserver.expect_ordered_request(f"{prefix}/4000/json").respond_with_json(
+        {"collection": [{"title": "Latest index"}]}
+    )
+    httpserver.expect_ordered_request(f"{prefix}/3900/json").respond_with_json(
+        {"collection": [{"title": "Earlier index"}] * 100}
+    )
+    papers = search_biorxiv("index", max_results=2, server="medrxiv", base_url=httpserver.url_for(""))
+    assert [paper.title for paper in papers] == ["Latest index", "Earlier index"]
+    assert papers.status == "ok"
+
+
+def test_exhausted_page_budget_is_partial_even_without_matches(httpserver: HTTPServer) -> None:
+    for cursor in range(0, 2000, 100):
+        httpserver.expect_ordered_request(f"/details/biorxiv/2013-01-01/2099-12-31/{cursor}/json").respond_with_json(
+            {"collection": [{"title": "Unrelated"}] * 100}
+        )
+    papers = search_biorxiv("catalogue", base_url=httpserver.url_for(""), delay_override=lambda _: None)
+    assert papers == []
+    assert (papers.status, papers.detail) == ("partial", "page_limit")

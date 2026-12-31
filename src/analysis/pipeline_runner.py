@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import time
+from collections import Counter
 from pathlib import Path
+from statistics import median
 
 import networkx as nx
 
@@ -28,25 +31,67 @@ from template_literature_meta_analysis.analysis.temporal_analysis import (
 from template_literature_meta_analysis.analysis.text_processing import build_tfidf_matrix, tokenize_documents
 from template_literature_meta_analysis.analysis.topic_modeling import fit_nmf_topics
 from template_literature_meta_analysis.literature.corpus import Corpus
-from template_literature_meta_analysis.config import resolve_manuscript_dir
+from template_literature_meta_analysis.config import DEFAULT_SEED, resolve_manuscript_dir
+from template_literature_meta_analysis.reporting import (
+    ANALYSIS_FILES,
+    analysis_hashes,
+    check_corpus_origin,
+    file_sha256,
+    graph_sha256,
+)
+from template_literature_meta_analysis.retained_inputs import recheck_inputs, reviewed_inputs
 
 
 def run_meta_analysis_pipeline(
-    args: argparse.Namespace, *, project_root: Path, config_source_bytes: bytes | None = None
+    args: argparse.Namespace,
+    *,
+    project_root: Path,
+    config_source_bytes: bytes | None = None,
+    synthetic: bool = False,
 ) -> None:
     """Run bibliometric analysis and write JSON artifacts under output/data/."""
     logger = logging.getLogger("meta_analysis")
     output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
     data_dir = output_dir / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
+    figures = output_dir / "figures"
+    if output_dir.is_symlink() or data_dir.is_symlink() or figures.is_symlink():
+        raise ValueError("Use a fresh output directory without linked paths")
+    if any((data_dir / name).exists() or (data_dir / name).is_symlink() for name in ANALYSIS_FILES) or (
+        figures.exists() and any(figures.iterdir())
+    ):
+        raise ValueError("Existing analysis or figures. Use a fresh output directory.")
+    reviewed = reviewed_inputs(project_root, output_dir)
     pipeline_start = time.monotonic()
 
-    corpus = Corpus.load(Path(args.corpus))
+    corpus_path = Path(args.corpus)
+    if reviewed and corpus_path.resolve() != (data_dir / "corpus.jsonl").resolve():
+        raise ValueError("The retained project requires its own reviewed corpus")
+    corpus_digest = file_sha256(corpus_path)
+    marker_path = output_dir / "synthetic_demo.json"
+    marker_digest = check_corpus_origin(corpus_path, marker_path, synthetic=synthetic, digest=corpus_digest)
+    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
+    if config_source_bytes is None and config_path.is_file():
+        config_source_bytes = config_path.read_bytes()
+    seed = getattr(args, "seed", DEFAULT_SEED)
+    identity = {
+        "input_kind": "synthetic" if synthetic else "analysis",
+        "corpus_sha256": corpus_digest,
+        "config_sha256": hashlib.sha256(config_source_bytes).hexdigest() if config_source_bytes is not None else None,
+        "synthetic_marker_sha256": marker_digest,
+        "retained_manifest_sha256": reviewed.manifest_sha256 if reviewed else None,
+        "min_year": args.min_year,
+        "max_features": args.max_features,
+        "n_topics": args.n_topics,
+        "seed": seed,
+    }
+    if reviewed:
+        reviewed.check_scope(identity)
+    if type(seed) is not int or seed != DEFAULT_SEED:
+        raise ValueError(f"Stage 02 uses the fixed NMF seed {DEFAULT_SEED}")
+    corpus = Corpus.load(corpus_path)
     papers = [p for p in corpus.papers if p.year is None or p.year >= args.min_year]
     logger.info("Loaded %d papers (filtered >= %d)", len(papers), args.min_year)
-
-    config_path = resolve_manuscript_dir(project_root) / "config.yaml"
+    data_dir.mkdir(parents=True, exist_ok=True)
     classified = classify_corpus(papers, config_path=config_path, config_source_bytes=config_source_bytes)
     subfield_counts = {sf: len(plist) for sf, plist in classified.items()}
     subfield_path = data_dir / "subfield_classification.json"
@@ -94,9 +139,9 @@ def run_meta_analysis_pipeline(
     print(str(temporal_path))
 
     paper_subfield = {paper.canonical_id: sf for sf, plist in classified.items() for paper in plist}
-    papers_with_abs = [p for p in papers if p.abstract]
+    papers_with_abs = [p for p in papers if p.abstract and p.abstract.strip()]
     documents = [p.abstract for p in papers_with_abs]
-    doc_labels = [paper_subfield.get(p.canonical_id, "A2_philosophy") for p in papers_with_abs]
+    doc_labels = [paper_subfield[p.canonical_id] for p in papers_with_abs]
 
     tfidf_matrix = None
     feature_names: list[str] = []
@@ -114,7 +159,7 @@ def run_meta_analysis_pipeline(
         logger.info("TF-IDF data saved: %s", tfidf_path)
 
     if tfidf_matrix is not None and tfidf_matrix.size > 0:
-        topics = fit_nmf_topics(tfidf_matrix, feature_names, n_topics=args.n_topics)
+        topics = fit_nmf_topics(tfidf_matrix, feature_names, n_topics=args.n_topics, seed=DEFAULT_SEED)
         topics_path = data_dir / "topics.json"
         with open(topics_path, "w", encoding="utf-8") as handle:
             json.dump(topics, handle, indent=2)
@@ -132,36 +177,37 @@ def run_meta_analysis_pipeline(
     gml_path = data_dir / "citation_graph.gml"
     nx.write_gml(graph, str(gml_path))
 
+    community_sizes = Counter(communities.values())
+    in_degrees = [degree for _, degree in graph.in_degree()]
     network_results = {
+        "graph_sha256": graph_sha256(graph),
         "num_nodes": metrics["num_nodes"],
         "num_edges": metrics["num_edges"],
         "density": metrics["density"],
         "avg_in_degree": metrics["avg_in_degree"],
+        "zero_in_degree_nodes": in_degrees.count(0),
+        "median_in_degree": median(in_degrees) if in_degrees else None,
         "avg_out_degree": metrics["avg_out_degree"],
         "max_in_degree": metrics["max_in_degree"],
         "max_out_degree": metrics["max_out_degree"],
         "connected_components": metrics["connected_components"],
-        "num_communities": len(set(communities.values())) if communities else 0,
+        "num_communities": len(community_sizes),
+        "singleton_communities": sum(size == 1 for size in community_sizes.values()),
+        "records_with_references": sum(bool(p.references) for p in papers),
+        "matched_references": len(citations),
         "total_references": sum(len(p.references) for p in papers),
-        "top_pagerank": {k: float(v) for k, v in list(metrics["pagerank"].items())[:5]},
-        "top_hubs": {k: float(v) for k, v in list(metrics.get("hubs", {}).items())[:5]},
-        "top_authorities": {k: float(v) for k, v in list(metrics.get("authorities", {}).items())[:5]},
-        "top_betweenness": {k: float(v) for k, v in list(metrics.get("betweenness", {}).items())[:5]},
-        "top_closeness": {k: float(v) for k, v in list(metrics.get("closeness", {}).items())[:5]},
-        "degree_assortativity": metrics.get("degree_assortativity", 0.0),
-        "avg_clustering": metrics.get("avg_clustering", 0.0),
+        "metric_status": metrics["metric_status"],
+        **{
+            f"top_{name}": dict(list(metrics[name].items())[:5])
+            for name in ("pagerank", "hubs", "authorities", "betweenness", "closeness")
+        },
+        "degree_assortativity": metrics["degree_assortativity"],
+        "avg_clustering": metrics["avg_clustering"],
     }
     network_path = data_dir / "citation_network.json"
     with open(network_path, "w", encoding="utf-8") as handle:
-        json.dump(network_results, handle, indent=2)
+        json.dump(network_results, handle, indent=2, allow_nan=False)
     print(str(network_path))
-
-    # Descriptive statistics: venue distribution, author productivity, citation
-    # distribution with Gini coefficient, and metadata coverage rates.
-    meta_report = build_meta_report(papers)
-    meta_report_path = data_dir / "descriptive_stats.json"
-    save_meta_report(meta_report, meta_report_path)
-    print(str(meta_report_path))
 
     # Entity and keyphrase extraction over abstracts.
     # Serializes top entities and keyphrases for the corpus.
@@ -237,6 +283,29 @@ def run_meta_analysis_pipeline(
             print(str(embedding_path))
         except (ImportError, OSError, ValueError, ArithmeticError) as exc:
             logger.warning("Embedding similarity analysis skipped: %s", exc)
+
+    # Descriptive statistics: venue distribution, author productivity, citation
+    # distribution with Gini coefficient, and metadata coverage rates.
+    # Record the selection used here. Retrieval settings can differ from these CLI arguments.
+    if file_sha256(corpus_path) != corpus_digest:
+        raise ValueError("The corpus changed during analysis")
+    if check_corpus_origin(corpus_path, marker_path, synthetic=synthetic, digest=corpus_digest) != marker_digest:
+        raise ValueError("The synthetic marker changed during analysis")
+    recheck_inputs(project_root, output_dir, reviewed)
+    # Write the inventory last so a partial run cannot qualify as a complete report.
+    scope = {
+        **identity,
+        "artifact_sha256": analysis_hashes(data_dir),
+        "nonempty_abstracts": len(papers_with_abs),
+        "no_abstract_markers": documents.count("[No abstract available]"),
+        "pmid_keys": sum(p.canonical_id.startswith("pmid:") for p in papers),
+        "title_keys": sum(p.canonical_id.startswith("title:") for p in papers),
+    }
+    meta_report = build_meta_report(papers, extras={"analysis_scope": scope})
+    meta_report_path = data_dir / "descriptive_stats.json"
+    save_meta_report(meta_report, meta_report_path)
+    recheck_inputs(project_root, output_dir, reviewed, analysis=True)
+    print(str(meta_report_path))
 
     logger.info(
         "Pipeline complete in %.1fs (%d papers, %d citation edges)",

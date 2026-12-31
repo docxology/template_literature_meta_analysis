@@ -21,34 +21,34 @@ scripts/
 ├── 09_export_bibliography.py     # → literature/bibliography.py
 ├── 10_reproducibility_assessment.py # → reproducibility/runner.py
 ├── 11_fulltext_download.py       # → literature/fulltext_download_cli.py
-├── generate_fixture_corpus.py   # rebuild the committed synthetic fixture corpus
+├── generate_fixture_corpus.py   # run an isolated demo or create a new fixture file
 └── __pycache__/                  # Python bytecode cache (gitignored)
 ```
 
 ## Execution Order
 
-Scripts are numbered by role, but numeric order is **not** run order: `05_inject_variables.py`
-assembles the final manuscript from every other stage's output (including `06`'s
-`fulltext_assessment.json`, which `00_abstract.md` renders unconditionally), so it must run
-*last* among the analysis scripts. The default offline order lives in
-`manuscript/config.yaml`'s `analysis.scripts` list (`02`, `04`, `06`, `07`, `08`, `09`, then
-`05`). Network/LLM-gated scripts `01`, `03`, `10`, and `11` are excluded from that default
-allowlist. Run the opt-in producer/consumer chain explicitly as `11` then `10`, and run `05`
-again afterward when those optional artifacts must be reflected in the manuscript.
+For the synthetic example run `.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo` from the prepared
+project root. It creates a new directory and ends with labeled charts.
+Use the [retained procedure](../docs/rendering_pipeline.md#rebuild-the-retained-report)
+for 02, 04 and 05. Preserve the reviewed assessment and historical summaries.
+The default `analysis.scripts` order is 02 → 04 → 05. Run any other stages in
+separate projects. Stage 06 must preserve existing assessments and inventories.
+The standalone fixture export carries generator metadata on each row.
+Use the demo for labeled synthetic figures.
 
 | Script | Inputs | Outputs | Dependencies |
 |--------|--------|---------|--------------|
-| `01` | API responses | `output/data/corpus.jsonl`, `output/data/retrieval_report.json` | Network for new retrieval; populated retained corpora resume without network, and absent prior reports record empty engine observations instead of inferred counts |
+| `01` | API responses | `output/data/corpus.jsonl`, `output/data/retrieval_report.json` | Live retrieval needs network access. A populated resume preserves existing receipts and stops on a lone run manifest. |
 | `02` | `corpus.jsonl` | `subfield_classification.json`, `temporal_analysis.json`, `tfidf_data.json`, `topics.json`, `citation_network.json`, `citation_graph.gml` | `01` |
 | `03` | `corpus.jsonl` | `nanopublications.jsonl`, `nanopublications.trig`, `hypothesis_scores.json`, `hypothesis_trends.json`, `assertion_summary.json` | `01`, Ollama (optional) |
-| `04` | All `output/data/*.json`, `citation_graph.gml` | `output/figures/*.png`, `figure_registry.json` | `02`, `03` |
+| `04` | Analysis products, configuration and corpus | PNGs and registry in a fresh directory | `02` |
 | `06` | `corpus.jsonl` | `fulltext_assessment.json`, `output/fulltext/fulltext_inventory.json` | `01` |
 | `07` | `corpus.jsonl` | `output/data/literature_evaluation.json` | `01` |
 | `08` | provider config | `deep_research_replay.json` | none |
 | `09` | `corpus.jsonl` | `output/data/bibliography.bib` | `01` |
 | `11` | `corpus.jsonl` | `output/fulltext/`, `output/data/fulltext_extraction.json` | `01`, network (Unpaywall) |
 | `10` | `corpus.jsonl`, `output/fulltext/` | `workflow_graphs.jsonl`, `reproducibility_scores.json`, `reproducibility_summary.json` | `01`, `11` (or manual fulltext), Ollama (optional) |
-| `05` | `output/data/*.json` (incl. `06`'s `fulltext_assessment.json`), `manuscript/*.md` | `output/manuscript/*.md` (rendered) | `02`, `03`, `06` |
+| `05` | Reviewed inputs, source chapters and verified chart set | `output/manuscript/` and private variable map | `02` and `04` |
 
 ## Script Details
 
@@ -59,7 +59,7 @@ Multi-source literature search orchestrator.
 **APIs queried:** arXiv (default query list in `src/config.py` → `DEFAULT_ARXIV_QUERIES`), Semantic Scholar, OpenAlex, Crossref, PubMed, SovietRxiv, ChinaRxiv, Europe PMC, bioRxiv, and medRxiv (10 engines total). Override via `project_config.search.arxiv_queries` in `manuscript/config.yaml`.
 
 **Key flags:**
-- `--resume` / `--no-resume` — load existing `corpus.jsonl` before fetching (default: resume on)
+- `--resume` / `--no-resume` — resume by default. A populated corpus with clearing disabled skips retrieval. Keep an existing report with or without its manifest. If only the manifest survives, restore its matching report before retrying. Writing a pair with empty observations requires both receipts and their `.tmp` siblings to be absent. Before clearing, dispatching or saving, both `.tmp` names must be absent; an occupied scratch name leaves the corpus and receipts unchanged.
 - `--clear-corpus` — delete existing corpus and start fresh
 - `--skip-arxiv` / `--skip-s2` / `--skip-openalex` / `--skip-crossref` / `--skip-pubmed` / `--skip-sovietrxiv` / `--skip-chinarxiv` / `--skip-europepmc` / `--skip-biorxiv` / `--skip-medrxiv` — skip individual sources
 - `--max-results N` — cap per-source results (default: 1000)
@@ -83,7 +83,7 @@ Runs all quantitative analyses: subfield classification, temporal metrics, TF-ID
 - `--n-topics N` — NMF topic count (default: 5)
 - `--max-features N` — TF-IDF vocabulary size (default: 500)
 - `--min-year YYYY` — pre-filter (default: 2000)
-- `--seed N` — NMF random seed (default: 42)
+- `--seed N` — fixed NMF seed (42)
 
 **Stages:**
 1. Subfield classification (keyword-based, config-driven)
@@ -115,27 +115,13 @@ LLM-based assertion extraction and hypothesis scoring via Ollama.
 
 ### `04_generate_figures.py`
 
-Generates publication-quality figures from analysis JSON files. The figure count is
-**computed dynamically**, not fixed: each figure is emitted only when its source JSON
-input is present, and the caption registry (`src/visualization/figure_runner.py` →
-`FIGURE_CAPTIONS`) currently defines 21 possible figures. Do not hardcode a figure count
-in docs — link this section or the registry instead.
-
-**Figure categories:**
-- **Field overview:** `field_summary.png`, `subfield_distribution.png`
-- **Temporal:** `growth_curve.png`, `subfield_timeline.png`
-- **Citation:** `citation_network.png`, `degree_distribution.png`, `citation_distribution.png`
-- **Hypothesis:** `hypothesis_dashboard.png`, `evidence_timeline.png`
-- **Text analytics:** `word_cloud.png`, `topic_term_bars.png`, `pca_embeddings.png`, `term_heatmap.png`, `dendrogram.png`, `cooccurrence_matrix.png`, `similarity_heatmap.png`, `entity_bar_chart.png`
-- **Bibliometric:** `top_venues.png`, `author_productivity.png`
-- **Assertions:** `assertion_breakdown.png`, `assertion_summary.png`
-
-**Key flags:**
-- `--dpi N` — output resolution (default: 300)
-- `--input-dir PATH` — analysis JSON directory
-- `--output-dir PATH` — figure output directory
-
-**Uses:** `infrastructure.documentation.figure_manager.FigureManager` for figure registration, `src/visualization/` modules for all rendering.
+Use the [report chart inventory](../src/visualization/README.md) for names,
+data dependencies and exclusions. The CLI uses `--input-dir` for stage 02
+products, `--output-dir` for a fresh destination and `--dpi` for the export.
+A synthetic `--allow-partial` export may omit companions. The marker, corpus,
+configuration and every present companion must still match the stage 02 summary.
+Drift stops export. Other diagnostic charts carry the unverified warning.
+The report needs the complete set and the declared registry provider.
 
 ### `05_inject_variables.py`
 
@@ -143,19 +129,23 @@ Template variable injection: replaces `{{VAR}}` placeholders in manuscript markd
 
 **Key flags:**
 - `--project NAME` — project name (default: `template_literature_meta_analysis`)
-- `--dry-run` — show changes without writing
+- `--dry-run` — check the inputs, destinations and substitutions without writing
+- `--check-render-inputs` — verify current substitutions, the private replay map, manifest hashes and SDK chapters and auxiliaries immediately before rendering. This separate read-only mode requires a completed hydration.
 
 **Process:**
-1. Compute variables from `output/data/*.json`
-2. Inject into each `.md` file → write rendered copies to `output/manuscript/`
-3. Copy non-md support files (config, bib, etc.)
-4. Verify no unresolved `{{VAR}}` placeholders remain
+1. Check both the resolved source and output paths, including the replay map.
+2. Verify the retained manifest, recorded retrieval and complete figures for the bundled chapters.
+3. Reject unowned SDK render inputs and differing replay maps before writing. Preserve enabled renderer bookends.
+4. Prepare all chapters and variables. Dry runs stop here.
+5. Write the hydrated files and manifest. Create the private map or reuse an identical map with mode `0600`. Verify the resulting SDK paper inputs and recheck the retained files.
 
 **Imports from `src/`:** `manuscript.variables.compute_variables`, `manuscript.variables.inject_variables`.
 
 ### `06_fulltext_assessment.py`
 
-Reports full-text and open-access availability across the corpus.
+Reports full-text and open-access availability across a separately prepared corpus.
+Use a fresh data destination and a fresh inventory path. The default retained
+profile reads the original assessment and never invokes this script.
 
 **Key flags:**
 - `--corpus PATH` — corpus JSONL path

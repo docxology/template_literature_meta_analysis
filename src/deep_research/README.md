@@ -25,7 +25,7 @@ flowchart LR
 ## Public API (`deep_research_adapter.py`)
 
 - `list_provider_profile() -> dict` — provider `catalogue` (openai, gemini),
-  `available` providers (key-gated; empty in CI), and the default
+  `available` providers (based on configured keys), and the default
   `openai_model` / `gemini_agent`. No network call.
 - `build_offline_request(query, *, provider="auto") -> DeepResearchRequest` —
   the genuine provider-neutral request a live `submit()` would dispatch.
@@ -46,7 +46,7 @@ uv run python scripts/08_deep_research_dispatch.py
 uv run python scripts/08_deep_research_dispatch.py --fixture path/to/report.json
 ```
 
-For a live run (outside CI), set `OPENAI_API_KEY` / `GEMINI_API_KEY` and extend
+For a separate live run, set `OPENAI_API_KEY` / `GEMINI_API_KEY` and extend
 the adapter to call `DeepResearchClient.submit_and_wait_many(...)`; this
 exemplar deliberately keeps the default path offline and deterministic.
 

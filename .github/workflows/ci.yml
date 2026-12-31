@@ -19,9 +19,10 @@ jobs:
           python-version: "3.14"
       - name: Check public documentation links
         run: python scripts/check_docs_links.py
-      - name: Install project and test dependencies
+      - name: Build the pinned platform wheel and install the project
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
-      - name: Run test suite
-        run: python -m pytest -q
+          python -m pip wheel --no-deps -r requirements-platform.txt --wheel-dir "$RUNNER_TEMP/platform"
+          python -m pip install "$RUNNER_TEMP/platform/research_project_template-5.3.0-py3-none-any.whl" ".[dev]"
+          python -m pip check
+      - name: Run the standalone coverage gate
+        run: python -IB -m pytest tests/ --cov=src --cov-fail-under=90
