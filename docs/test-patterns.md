@@ -20,9 +20,10 @@ real data. There are no `unittest.mock`, `MagicMock`, or `mocker.patch` calls.
 
 ## Determinism
 
-Every randomized path is seeded (`config.DEFAULT_SEED = 42`): NMF topic init, the
-synthetic fixture corpus, and embedding SVD/KMeans. The same inputs always produce
-byte-identical outputs, which is what makes the offline pipeline idempotent.
+Use fixed seeds for the fixture corpus, topic initialization and embedding
+algorithms. The [fixture tests](../tests/literature/test_fixture_corpus.py)
+check the synthetic records. Compare generated figures and reports separately
+before claiming byte-for-byte reproduction.
 
 ## Adding a test
 

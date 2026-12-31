@@ -241,13 +241,16 @@ class TestComputeNetworkMetrics:
         assert metrics["connected_components"] == 3
 
     def test_empty_graph(self):
-        """Empty graph returns zero metrics."""
+        """Counted zeros remain distinct from unavailable measurements."""
         graph = nx.DiGraph()
         metrics = compute_network_metrics(graph)
         assert metrics["num_nodes"] == 0
         assert metrics["num_edges"] == 0
-        assert metrics["density"] == 0.0
-        assert metrics["avg_in_degree"] == 0.0
+        for field in (
+            "density", "avg_in_degree", "avg_out_degree", "max_in_degree", "max_out_degree", "avg_clustering",
+        ):
+            assert metrics[field] is None
+        assert set(metrics["metric_status"].values()) == {"unavailable"}
         assert metrics["pagerank"] == {}
         assert metrics["connected_components"] == 0
 

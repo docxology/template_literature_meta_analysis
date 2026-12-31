@@ -1,87 +1,89 @@
-# Results: Language, Topics, and Embeddings
+# Language, Topics and Embeddings
 
-## RQ3: Topical and Linguistic Structure
+## RQ3 — Term patterns in abstract fields
 
-Text analysis operates over titles, abstracts, and (when available) full text. A TF-IDF
-representation over a {{NUM_VOCAB_FEATURES}}-feature vocabulary feeds non-negative matrix
-factorization, which extracts {{NUM_TOPICS}} latent topics cross-cutting the subfield
-taxonomy. The top vocabulary terms are: {{TOP_VOCAB_TERMS}}.
+The {{ANALYZED_ABSTRACT_COUNT}} nonempty abstract fields in the analyzed
+subset supply the rows of a {{NUM_VOCAB_FEATURES}}-feature TF-IDF matrix.
+NMF yields {{NUM_TOPICS}} topics. [@tbl:topic_terms] shows terms with high weights
+within each component. Headings and reporting conventions can influence
+the weights alongside subject matter.
 
-**Table 3. NMF topics extracted from the corpus.**
+The tokenizer can retain `h4` from HTML heading tags. The saved tokens
+contain {{H4_TOKEN_COUNT}} occurrences of `h4` in {{H4_FIELD_COUNT}} abstract
+fields. Markup can affect the topic weights, principal components, heatmaps
+and cloud. These terms cannot be interpreted as evidence of a research topic.
 
 {{TOPIC_TABLE}}
 
-The topics reveal the thematic structure of the literature: Topic 0 reflects
-preclinical dose-response pharmacology in animal models (mg/kg dosing, dopamine
-activity); Topic 1 captures clinical fatigue and mood trials (placebo-controlled
-patient studies, armodafinil); Topic 2 collects structured-abstract and
-meta-analytic language (methods, results, 95% confidence intervals, risk
-estimates); Topic 3 centres on cognitive enhancement and psychostimulant
-pharmacology (ADHD, methylphenidate, cocaine comparisons); and Topic 4 addresses
-sleep disorders (narcolepsy, excessive daytime sleepiness, cataplexy,
-hypersomnia). These topics cross-cut the keyword-based subfield taxonomy,
-revealing connections that the explicit classification does not capture.
+: Leading terms by NMF component. {#tbl:topic_terms}
 
 <!-- FIGURE: topic_term_bars.png -->
-![Topic-term bar charts for {{SEARCH_TERM_TITLE}}. Each panel shows the top weighted terms for one of {{NUM_TOPICS}} NMF topics, with bar length proportional to the topic-term weight in the $\mathbf{H}$ matrix.](../output/figures/topic_term_bars.png "Topic-Term Weights"){#fig:topic_term_bars}
+![Each panel shows up to ten terms for one of {{NUM_TOPICS}} NMF components. Bar length represents the term weight on a shared horizontal scale. A heading tag can contribute a term.](../figures/topic_term_bars.png "Topic-Term Weights"){#fig:topic_term_bars}
 
-## Document Embeddings
+## Abstract projections, term weights and co-occurrence
 
-Offline deterministic embeddings (TF-IDF followed by truncated SVD) place every document
-in a shared 50-dimensional vector space. Embedding the same text twice yields identical
-vectors, so the derived similarity matrix, nearest-neighbour lists, clusters, and
-two-dimensional projection are all reproducible.
+The PCA plot projects the TF-IDF rows used for topic modeling. The tree
+and heatmap summarize these same rows by observed keyword assignment.
+Of these fields, {{UNCLASSIFIED_ABSTRACTS}} have the Unclassified label.
+These plots do not use the separate SVD embeddings. The cloud uses
+the saved topic lists. Co-occurrence uses the token rows for the same
+abstract fields, without restricting them to the selected feature set.
 
 <!-- FIGURE: pca_embeddings.png -->
-![PCA projection of document embeddings for {{SEARCH_TERM_TITLE}}. Each point represents one document projected onto the first two principal components of the TF-IDF/SVD embedding. Colours indicate subfield assignment, showing how the topical geography relates to the keyword taxonomy.](../output/figures/pca_embeddings.png "PCA Embeddings"){#fig:pca_embeddings}
+![Points project the topic model’s abstract TF-IDF inputs onto the first two principal components. Colours show keyword assignments, including Unclassified. Labels outside the scatter point to selected scaled term loadings.](../figures/pca_embeddings.png "PCA of Abstract TF-IDF Rows"){#fig:pca_embeddings}
 
 <!-- FIGURE: dendrogram.png -->
-![Hierarchical clustering dendrogram of subfield TF-IDF centroids. Leaves are the configured subfields; the tree shows the similarity structure between subfield centroid vectors.](../output/figures/dendrogram.png "Document Dendrogram"){#fig:dendrogram}
-
-## Term Analysis
-
-The TF-IDF term heatmap reveals which terms discriminate between subfields: terms with
-high between-subfield variance (rather than high global mean) are selected for display.
+![Ward clustering of mean abstract TF-IDF vectors for the observed keyword groups, including Unclassified. Branch heights show Ward distances.](../figures/dendrogram.png "Keyword Group Dendrogram"){#fig:dendrogram}
 
 <!-- FIGURE: term_heatmap.png -->
-![Term heatmap for {{SEARCH_TERM_TITLE}}. Each cell shows the mean TF-IDF weight of a term within a subfield. Terms are selected by between-subfield variance to highlight discriminative vocabulary rather than globally frequent terms.](../output/figures/term_heatmap.png "Term Heatmap"){#fig:term_heatmap}
+![Rows show keyword groups represented among the analyzed abstracts, including Unclassified. Columns show up to twenty terms selected by variance across group means. Colour encodes mean TF-IDF weight.](../figures/term_heatmap.png "Term Heatmap"){#fig:term_heatmap}
 
-## Named Entity Analysis
+<!-- FIGURE: word_cloud.png -->
+![Blue terms on white reflect each displayed term’s largest saved weight across NMF topics. Position does not encode an additional measure.](../figures/word_cloud.png "Term Cloud"){#fig:word_cloud}
 
-Named entity extraction over the {{ABSTRACT_COUNT}} abstracts identified {{NUM_ENTITIES}}
-unique entities. The most frequent entities reflect the clinical and pharmacological
-vocabulary of the {{SEARCH_TERM}} literature.
+<!-- FIGURE: cooccurrence_matrix.png -->
+![Up to thirty terms are selected by the number of abstract fields containing them. Column numbers match the row key. Cells count fields containing both terms, divided by the largest pair count when positive. The diagonal is zero.](../figures/cooccurrence_matrix.png "Term Co-occurrence"){#fig:cooccurrence_matrix}
 
-**Table 4. Top named entities in abstracts.**
+## Candidate strings and keyphrases
+
+Regular expressions identify capitalized phrases and acronyms. Repeated
+mentions in one field each count, and headings can match. The saved list
+contains {{NUM_ENTITIES}} candidate strings, capped at 30. This is a display
+limit, so the list cannot establish how many distinct entities occur.
 
 {{TOP_ENTITIES_TABLE}}
 
-<!-- FIGURE: entity_bar_chart.png -->
-![Top named entities for {{SEARCH_TERM_TITLE}}. The horizontal bar chart shows the 20 most frequently extracted named entities from abstracts, revealing the dominant drugs, conditions, and concepts in the literature.](../output/figures/entity_bar_chart.png "Named Entities"){#fig:entity_bar_chart}
+: Up to 15 candidate strings by mention count. {#tbl:candidate_mentions}
 
-**Table 5. Top keyphrases by TF-IDF score.**
+<!-- FIGURE: entity_bar_chart.png -->
+![Bars count mentions of up to twenty candidate strings from analyzed abstracts. Repetitions count separately and headings such as RESULTS can appear among the candidates.](../figures/entity_bar_chart.png "Candidate Mentions"){#fig:entity_bar_chart}
+
+For each abstract field the extractor counts eligible one-, two- and
+three-word sequences and divides each count by the number of eligible
+sequence occurrences in that field. It retains ten phrases per field at
+most, takes the maximum observed fraction for each phrase and saves up
+to 50. The count of selected fields equal to `[No abstract available]` is
+{{NO_ABSTRACT_MARKERS}}. When present, that placeholder gives `abstract`,
+`available` and `abstract available` a score of $1/3$ each. These three
+phrases can therefore share a high rank on the strength of one field.
+We show this ranking to diagnose text quality.
 
 {{TOP_KEYPHRASES_TABLE}}
 
+: Up to 15 phrases by maximum within-field relative frequency. {#tbl:keyphrases}
+
 ## Embedding Similarity and Clustering
 
-The TF-IDF/SVD embeddings place every document in a 50-dimensional vector space. K-means
-clustering with $k = {{NUM_EMBEDDING_CLUSTERS}}$ clusters partitions the corpus into
-topically coherent groups. The top similar document pairs, ranked by cosine similarity,
-reveal the most closely related works in the corpus.
-
-**Table 6. Top 10 most similar document pairs.**
+K-means assigns the separate TF-IDF/SVD embeddings to
+{{NUM_EMBEDDING_CLUSTERS}} clusters. The similarity routine queries only
+the first 200 abstract fields, or all fields if fewer, and takes up to
+three other records per query by cosine similarity. It sorts the resulting
+directed matches and saves up to 20. A reciprocal match can appear twice.
+The ranking depends on record order and does not cover every unordered pair.
 
 {{TOP_SIMILAR_PAIRS_TABLE}}
 
+: Up to ten directed matches from the bounded query sample. {#tbl:directed_matches}
+
 <!-- FIGURE: similarity_heatmap.png -->
-![Document similarity for {{SEARCH_TERM_TITLE}}. The horizontal bar chart shows the 15 most similar document pairs ranked by cosine similarity of their TF-IDF/SVD embeddings. High-similarity pairs share topical and lexical content.](../output/figures/similarity_heatmap.png "Similar Document Pairs"){#fig:similarity_heatmap}
-
-<!-- FIGURE: word_cloud.png -->
-![Term cloud for {{SEARCH_TERM_TITLE}}. Term sizes are proportional to their topic-term weights from the discovered topics, providing a visual summary of the dominant vocabulary.](../output/figures/word_cloud.png "Term Cloud"){#fig:word_cloud}
-
-<!-- FIGURE: cooccurrence_matrix.png -->
-![Term co-occurrence matrix for {{SEARCH_TERM_TITLE}}. Each cell shows the normalized co-occurrence frequency of two terms within the same document, revealing which concepts tend to appear together in the literature.](../output/figures/cooccurrence_matrix.png "Term Co-occurrence"){#fig:cooccurrence_matrix}
-
-These embeddings support semantic retrieval over the corpus and the visual map of the
-literature's topical geography.
+![Bars rank up to 15 directed cosine matches from at most 200 queries. The arrows point from query to neighbor. The numbered key gives full record IDs. The two directions of a pair can both appear.](../figures/similarity_heatmap.png "Directed Abstract Matches"){#fig:similarity_heatmap}

@@ -45,6 +45,16 @@ def main() -> None:
     )
     logger = logging.getLogger("fulltext_assessment")
 
+    output_dir = Path(args.output_dir)
+    output_path = output_dir / "fulltext_assessment.json"
+    fulltext_dir = output_dir.parent / "fulltext"
+    inventory_path = fulltext_dir / "fulltext_inventory.json"
+    if (
+        output_dir.is_symlink() or fulltext_dir.is_symlink()
+        or any(path.is_symlink() or path.exists() for path in (output_path, inventory_path))
+    ):
+        raise ValueError("Use a fresh assessment destination. Preserve reviewed inputs and inventories.")
+
     corpus_path = Path(args.corpus)
     if not corpus_path.exists():
         logger.error("Corpus file not found: %s", corpus_path)
@@ -52,16 +62,12 @@ def main() -> None:
 
     corpus = Corpus.load(corpus_path)
     results = assess_corpus(corpus)
-    output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / "fulltext_assessment.json"
-    with open(output_path, "w", encoding="utf-8") as handle:
-        json.dump(results, handle, indent=2, ensure_ascii=False)
-    fulltext_dir = output_dir.parent / "fulltext"
-    inventory_path = fulltext_dir / "fulltext_inventory.json"
     fulltext_dir.mkdir(parents=True, exist_ok=True)
     inventory = build_fulltext_inventory(corpus, fulltext_dir)
-    with open(inventory_path, "w", encoding="utf-8") as handle:
+    with output_path.open("x", encoding="utf-8") as handle:
+        json.dump(results, handle, indent=2, ensure_ascii=False)
+    with inventory_path.open("x", encoding="utf-8") as handle:
         json.dump(inventory, handle, indent=2, ensure_ascii=False, sort_keys=True)
     print(f"\nTotal papers: {results['total_papers']}")
     print(str(output_path))

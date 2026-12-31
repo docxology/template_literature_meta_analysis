@@ -7,25 +7,16 @@ files; fix the producer and rerun the stage.
 
 ## Producer Sequence
 
-```bash
-# optional live retrieval; uses configured engines and may need network/keys
-uv run python projects/templates/template_literature_meta_analysis/scripts/01_literature_search.py
-
-# deterministic offline analysis from corpus/fixture data
-uv run python projects/templates/template_literature_meta_analysis/scripts/02_meta_analysis_pipeline.py
-
-# optional LLM/nanopublication layer; --max-papers 0 reloads existing assertions only
-uv run python projects/templates/template_literature_meta_analysis/scripts/03_build_knowledge_graph.py --max-papers 0
-
-# figures
-uv run python projects/templates/template_literature_meta_analysis/scripts/04_generate_figures.py --dpi 300
-
-# token-hydrated manuscript copies
-uv run python projects/templates/template_literature_meta_analysis/scripts/05_inject_variables.py
-
-# full-text availability report
-uv run python projects/templates/template_literature_meta_analysis/scripts/06_fulltext_assessment.py
-```
+Use the [synthetic demonstration](quickstart.md#execute-the-offline-demonstration)
+for a fresh generated corpus, its metadata assessment and labeled charts.
+It writes to a new external root. The paths below describe a separate project
+for the [retained analysis](rendering_pipeline.md#rebuild-the-retained-report).
+Use verified source inputs, a clean analysis destination and a fresh figure
+directory. Keep prior results intact and the full variable map private.
+The default order is 02 → 04 → 05. The historical metadata assessment and
+summaries are inputs throughout. Native replay uses `output/data/manuscript_variables.json`
+inside the isolated project. Never publish or copy that file into release
+artifacts, even when other output files have been approved.
 
 ## Layout
 
@@ -42,6 +33,6 @@ uv run python projects/templates/template_literature_meta_analysis/scripts/06_fu
 ## Version-Control Policy
 
 - Commit source, config, fixtures, tests, and docs.
-- Commit public template `output/` artifacts that stay under the size ceiling.
+- Keep demonstrations, incomplete diagnostics and the private variable map outside public artifacts.
 - Do not commit `.pytest_cache/`, `.venv/`, `.codegraph/`, `__pycache__/`, or egg-info.
 - If a generated file is wrong, fix the producer and rerun the stage.

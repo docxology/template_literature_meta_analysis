@@ -40,7 +40,7 @@ uv run python projects/templates/template_literature_meta_analysis/scripts/02_me
 Errors should name the missing input, the stage that should create it, and the command to regenerate it. Prefer:
 
 ```text
-output/data/corpus.jsonl is missing; run scripts/01_literature_search.py for live retrieval or scripts/generate_fixture_corpus.py for the offline fixture.
+output/data/corpus.jsonl is missing; run scripts/01_literature_search.py for live retrieval or scripts/generate_fixture_corpus.py --demo for an isolated synthetic example.
 ```
 
 over a generic `file not found`.

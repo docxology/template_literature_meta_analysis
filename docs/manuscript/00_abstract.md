@@ -1,39 +1,23 @@
 # Abstract
 
-Manual synthesis cannot keep pace with a fast-growing research literature, and ad-hoc
-reviews bind no evidence to a reproducible pipeline. We present a configurable,
-reproducible meta-analysis framework that takes a single search term and produces a
-complete quantitative portrait of its literature. For this instance the term is
-**{{SEARCH_TERM_TITLE}}**. The pipeline dispatches across {{N_ENGINES}} literature
-engines ({{ENGINE_LIST}}), each degrading gracefully to a skipped source when an API
-key or the network is unavailable, then merges and de-duplicates records by a canonical
-identifier hierarchy (DOI $>$ PMID $>$ arXiv ID $>$ Semantic Scholar ID $>$ OpenAlex ID $>$ title
-digest) into a retrieved corpus of $N = {{CORPUS_SIZE}}$ records. Bibliometric analysis
-retains {{ANALYZED_CORPUS_SIZE}} records. Of these, {{TEMPORAL_TOTAL_PAPERS}}
-have publication years from {{YEAR_START}} to {{YEAR_END}}
-({{YEAR_SPAN}} years). The analyzed records are classified into a configurable {{N_SUBFIELDS}}-bucket
-subfield taxonomy ({{SUBFIELD_LIST}}); the largest subfield is **{{TOP_SUBFIELD}}**
-({{TOP_SUBFIELD_PCT}}\% of the classified corpus). The dated subset grows at a compound annual
-rate of {{CAGR_PCT}}\% (mean year-over-year growth {{MEAN_YOY_GROWTH_PCT}}\%, doubling time
-{{DOUBLING_TIME}} years), peaking in {{PEAK_YEAR}} with {{PEAK_YEAR_PUBS}} records.
+We describe the records retained for **{{SEARCH_TERM_TITLE}}**.
+{{RETRIEVAL_SUMMARY}} The de-duplicated corpus contains {{CORPUS_SIZE}}
+records. Of {{ANALYZED_CORPUS_SIZE}} analyzed records, {{TEMPORAL_TOTAL_PAPERS}}
+have dates from {{YEAR_START}} through {{YEAR_END}}. The largest annual count
+was {{PEAK_YEAR_PUBS}} in {{PEAK_YEAR}}. The compound annual growth rate of
+{{CAGR_PCT}}\% depends on the completeness of the two endpoint years.
 
-Non-negative matrix factorization extracts {{NUM_TOPICS}} latent topics over a
-{{NUM_VOCAB_FEATURES}}-feature vocabulary, offline deterministic embeddings place every
-title, abstract, and (when available) full text in a shared vector space, and
-citation-network analysis exposes the corpus's internal structure ({{CITATION_EDGES}}
-intra-corpus edges across {{CITATION_NODES}} nodes, {{CITATION_COMMUNITIES}} communities,
-graph density {{CITATION_DENSITY_PCT}}\%). Of {{CITATION_TOTAL_REFS}} total outgoing
-references, {{CITATION_RESOLUTION_PCT}}\% resolve to another record inside the corpus.
-Across the retrieved corpus, abstract coverage stands at {{ABSTRACT_COVERAGE_PCT}}\%,
-{{OA_PCT}}\% of records are open access, and
-{{PDF_AVAIL_PCT}}\% have a direct PDF link. An optional,
-LLM-gated knowledge-graph stage scores the {{N_HYPOTHESES}} hypotheses explored against
-the evidence. This run produced {{NUM_FIGURES}} publication-quality figures.
+The classifier assigns records to {{N_SUBFIELDS}} named subfields by keyword
+priority and leaves unmatched records unclassified. The largest named group,
+**{{TOP_SUBFIELD}}**, accounts for {{TOP_SUBFIELD_PCT}}\% of all analyzed
+records. Text analysis uses {{ANALYZED_ABSTRACT_COUNT}} nonempty abstract
+fields ({{ANALYZED_ABSTRACT_PCT}}\% of analyzed records). Non-negative matrix
+factorization yields {{NUM_TOPICS}} topics from {{NUM_VOCAB_FEATURES}} features.
+The recorded citation graph contains {{CITATION_NODES}} nodes and
+{{CITATION_EDGES}} distinct directed links.
 
-Every domain-specific value in this manuscript — the search term, keyword set, engine
-roster, subfield taxonomy, and hypotheses — is injected from a single configuration file
-and the pipeline's own outputs; re-targeting the configuration re-targets the entire
-paper. The result is a reusable architecture for *living literature reviews*:
-continuously re-runnable, evidence-bound syntheses for any topic.
-
-**Keywords:** {{KEYWORDS_LIST}}
+{{RETAINED_PROVENANCE}} It did not perform a new search,
+extract model assertions or assess individual studies. We withhold hypothesis
+scores because the retained summaries do not establish which claim each
+assertion addressed. Neither search completeness nor classification accuracy
+was measured.

@@ -20,7 +20,8 @@ def main() -> int:
         p=root/f
         if not p.exists(): continue
         text=p.read_text(encoding='utf-8',errors='replace')
-        text=re.sub(r'```.*?```','',text,flags=re.S)
+        # Preserve physical source lines when ignoring fenced examples.
+        text = re.sub(r'```.*?```', lambda match: '\n' * match[0].count('\n'), text, flags=re.S)
         text=re.sub(r'`[^`\n]*`','',text)
         for line_no,line in enumerate(text.splitlines(),1):
             for m in LINK.finditer(line):

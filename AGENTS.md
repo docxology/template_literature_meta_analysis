@@ -1,6 +1,6 @@
 # AGENTS.md - template_literature_meta_analysis
 
-Public literature meta-analysis exemplar for systematic/scoping reviews, bibliometrics, corpus NLP, optional knowledge-graph extraction, and manuscript variable injection. The bundled offline fixture targets `modafinil`, but the project is designed to be retargeted from `manuscript/config.yaml` without changing source code.
+Public literature meta-analysis exemplar for systematic/scoping reviews, bibliometrics, corpus NLP, optional knowledge-graph extraction, and manuscript variable injection. The offline fixture uses synthetic modafinil records. Retarget the configuration, evidence and manuscript wording together.
 
 ## Ground Truth
 
@@ -17,17 +17,17 @@ Public literature meta-analysis exemplar for systematic/scoping reviews, bibliom
 | Open follow-up scope | `TODO.md` |
 | Live public roster/count facts | `../../../docs/_generated/active_projects.md` and `../../../docs/_generated/COUNTS.md` |
 
-Generated `output/` files are regenerable; this canonical public exemplar tracks
-its current evidence snapshot. Never hand-edit `output/manuscript/`,
-`output/data/`, or `output/figures/`; edit `manuscript/`, `src/`, `scripts/`,
-or config and regenerate.
+Preserve the tracked historical snapshot. The original corpus, retrieval report,
+metadata assessment and historical summaries are read-only inputs to the
+retained procedure. Never hand-edit output. Use separate private projects
+for approved regeneration and keep the full variable map out of distribution.
 
 ## Where To Look
 
 | Task | Start here | Notes |
 | --- | --- | --- |
 | Retarget the review topic | `manuscript/config.yaml` | Change `project_config.search.term`, query blocks, relevance keywords, subfields, and hypotheses together. |
-| Retrieval engines | `src/literature/AGENTS.md` | Clients degrade to `skipped` without network/keys; tests use `pytest-httpserver`. |
+| Retrieval engines | `src/literature/AGENTS.md` | Unattempted sources are `skipped`. Failed or incomplete searches report `error` or `partial`. Tests use `pytest-httpserver`. |
 | Bibliometric or NLP metrics | `src/analysis/AGENTS.md` | Pure functions plus runner helpers; keep I/O in scripts or runner boundaries. |
 | Knowledge graph / LLM extraction | `src/knowledge_graph/AGENTS.md` | Optional, resumable, and network/local-LLM gated. |
 | Reproducibility scoring | `src/reproducibility/AGENTS.md` | Opt-in; script 11 produces validated full text before script 10 consumes it. |
@@ -39,24 +39,22 @@ or config and regenerate.
 
 ## Regeneration Order
 
-For the deterministic offline path from the template repository root:
+For an offline demonstration, prepare the declared environment and run from
+the project root.
 
 ```bash
-# Prepare the locked own environment first; see README/STANDALONE and the shared run surface.
-PROJECT=projects/templates/template_literature_meta_analysis
-PYTHON="$PWD/$PROJECT/.venv/bin/python"
-"$PYTHON" "$PROJECT/scripts/generate_fixture_corpus.py" --out "$PROJECT/output/data/corpus.jsonl"
-"$PYTHON" "$PROJECT/scripts/02_meta_analysis_pipeline.py"
-"$PYTHON" "$PROJECT/scripts/03_build_knowledge_graph.py" --max-papers 0
-"$PYTHON" "$PROJECT/scripts/04_generate_figures.py" --dpi 300
-"$PYTHON" "$PROJECT/scripts/06_fulltext_assessment.py"
-"$PYTHON" "$PROJECT/scripts/07_literature_evaluation.py"
-"$PYTHON" "$PROJECT/scripts/08_deep_research_dispatch.py"
-"$PYTHON" "$PROJECT/scripts/09_export_bibliography.py"
-"$PYTHON" "$PROJECT/scripts/05_inject_variables.py"
+.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo
 ```
 
-Stage 01 (`01_literature_search.py`) is the live/network retrieval path. Use it only when intentionally refreshing the corpus from engines configured in `manuscript/config.yaml`. It writes both the merged corpus and a deterministic `output/data/retrieval_report.json`. Resuming a populated retained corpus skips network retrieval. If its prior report is absent, the new report records `run_mode="resume_without_prior_retrieval_report"` with empty engine observations; the retained corpus receives no reconstructed engine attribution or counts.
+The generator uses a new output directory outside the project. Keep the
+tracked snapshot intact. Stage 05 belongs to the separate
+[retained workflow](docs/rendering_pipeline.md#rebuild-the-retained-report).
+The default analysis order is 02 → 04 → 05. Keep stage 06 separate. Verify
+the original inputs and configuration before and after each stage. Require
+the complete current registry and measured graph results. Never mix fixture
+records with retained inputs.
+
+Stage 01 (`01_literature_search.py`) is the live/network retrieval path. Use it only when intentionally refreshing the corpus from engines configured in `manuscript/config.yaml`. It writes the merged corpus and `output/data/retrieval_report.json`. Live search results, HTTP statuses, retry counts and timings can vary between runs. A populated resume without clearing preserves the corpus and any existing report. A surviving run manifest alone stops the resume. Only when both receipts are absent does stage 01 write `run_mode="resume_without_prior_retrieval_report"` with empty engine observations. Never infer historical engine attribution from a resume.
 
 ## Optional gap-filler search (Monid)
 

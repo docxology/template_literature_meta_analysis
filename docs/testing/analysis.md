@@ -10,12 +10,16 @@ This directory tests the quantitative, text, and temporal analytic functions exe
 
 ## Running the Tests
 
+After [standalone setup](../../STANDALONE.md#validation-commands), use the
+focused commands below from the checkout root. Run the
+[full local checks](../verification.md) separately for coverage.
+
 ```bash
 # Run all analysis tests
-uv run pytest tests/analysis/ -v
+python -IB -m pytest tests/analysis/ -v
 
 # Check specific classifier edges
-uv run pytest tests/analysis/test_subfield_classifier.py -v
+python -IB -m pytest tests/analysis/test_subfield_classifier.py -v
 ```
 
 See **[AGENTS.md](../../tests/analysis/AGENTS.md)** for detailed module logic verification protocols.

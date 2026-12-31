@@ -1,21 +1,28 @@
 # Literature Meta-Analysis Template
 
-A generic, idempotent **literature meta-analysis** exemplar. Point one config key at
-a search term and get a reproducible meta-analysis of the literature: multi-engine
-retrieval with graceful degradation, record de-duplication, full-text resolution,
-descriptive statistics, language/entity analysis, document embeddings, citation and
-temporal bibliometrics, an optional knowledge-graph layer, and an auto-injected
-manuscript.
+This template supports multi-engine literature retrieval, de-duplication,
+metadata assessment, text analysis, citation networks and manuscript production.
+The bundled example uses **modafinil** as its topic.
 
-![Literature meta-analysis field summary across the bundled synthetic fixture corpus](output/figures/field_summary.png)
+## Try the synthetic demonstration
 
-The bundled default term is **`modafinil`** — a wakefulness-promoting agent with a
-large, multi-disciplinary literature (clinical, cognitive, pharmacological,
-psychiatric) that exercises the analysis paths. The default allowlisted analysis
-runs **offline and deterministically** over a committed synthetic fixture
-corpus after dependency preparation. This does not make every script offline:
-`01_literature_search.py` is an explicit network retrieval command, and enabled
-keyless providers can make requests without credentials.
+From the project root with the [declared environment](STANDALONE.md#validation-commands) prepared, run
+
+```bash
+.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo
+```
+
+The command prints a fresh private directory containing the generated corpus,
+metadata assessment, analysis files and visibly labeled synthetic charts.
+It leaves the tracked `output/` snapshot untouched. It performs no search,
+model extraction or manuscript hydration. The example supplies no evidence
+about the topic.
+
+The [retained report](docs/rendering_pipeline.md#rebuild-the-retained-report)
+requires its original inputs, including a search report and prior assessment.
+The [historical field summary](output/figures/field_summary.png) belongs to
+the tracked snapshot. A separate live search can contact enabled providers,
+including keyless engines.
 
 The explicit bounded unpaid retrieval, licensed full-text, local-model extraction
 and RDF acceptance lane is documented in [unpaid acceptance](docs/unpaid-acceptance.md).
@@ -94,20 +101,14 @@ _Status legend: ✅ published (durable identifier recorded in `config.yaml`) · 
 - Canonical renderer: [docxology/template](https://github.com/docxology/template) with `--project templates/template_literature_meta_analysis`
 - Tracked outputs: [`output/`](output/) in this project and `output/templates/template_literature_meta_analysis/` in the monorepo; public output files above 50 MB stay out of git.
 
-To regenerate this exemplar from the public monorepo:
-
-```bash
-git clone https://github.com/docxology/template
-cd template
-uv sync
-./run.sh --project templates/template_literature_meta_analysis --pipeline --mode core
-uv run python scripts/pipeline/stage_04_validate.py --project templates/template_literature_meta_analysis
-uv run python scripts/pipeline/stage_05_copy.py --project templates/template_literature_meta_analysis
-```
-
-Standalone repositories are publication mirrors for source, DOI metadata, and
-tracked rendered artifacts. Use the monorepo above when you need the full shared
-infrastructure, pipeline stages, or cross-template validation.
+Preserve the tracked snapshot. The default analysis order is 02 → 04 → 05.
+It expects a separate, private project containing only the eight reviewed
+inputs in a fresh output tree. The original assessment stays read-only.
+Follow the [retained procedure](docs/rendering_pipeline.md#rebuild-the-retained-report)
+to verify the configuration, run a dry check before hydration and inspect all
+outputs. Keep the native replay map out of version control and distribution.
+Use the [synthetic demonstration](docs/quickstart.md#execute-the-offline-demonstration)
+for an isolated software example.
 
 ## What you get
 
@@ -124,20 +125,38 @@ infrastructure, pipeline stages, or cross-template validation.
 | Optional reproducibility assessment: workflow-graph extraction, content/structure scores, and full-text quote verification | `src/reproducibility/`, `scripts/10_reproducibility_assessment.py` |
 | Publication-ready figures + auto-injected manuscript | `src/visualization/`, `src/manuscript/` |
 
-Start with the fixture-backed default analysis, not live script `01`.
+Start with the [isolated fixture workflow](docs/quickstart.md#execute-the-offline-demonstration).
 For a separately authorized retrieval, configure each enabled engine's
 eligibility, credentials or contact identity and inspect
-`output/data/retrieval_report.json`. Engine-specific skipped/failure states are
-not successful retrieval. Resuming a populated `output/data/corpus.jsonl` can
-skip new network searches; retained data is not evidence of fresh retrieval.
+`output/data/retrieval_report.json`. Check attempts and returns separately.
+With clearing disabled, resuming a populated `output/data/corpus.jsonl` skips
+new searches and preserves the corpus and existing receipts. A report alone
+is left in place. If only `retrieval_run_manifest.json` survives, stage 01
+stops before writing. Preserve the run and restore the matching report from
+a verified copy. When both receipts are missing, stage 01 prepares a new pair
+with no engine observations. If either receipt’s `.tmp` sibling already exists,
+stage 01 stops and preserves it for recovery.
 See the [existing stage commands](scripts/README.md#stage-commands).
+
+| Manuscript variable | Source |
+| --- | --- |
+| `{{RETAINED_PROVENANCE}}` | [Reviewed input digests](docs/manuscript/retained_inputs.json) and matching analysis and retrieval metadata |
+| `{{N_ENGINES}}`, `{{ENGINE_LIST}}` | Configured adapters |
+| `{{RETRIEVAL_SUMMARY}}` | Distinct attempted engines and engines returning records in the retained report, before filtering and de-duplication |
+
+A missing report, a resume without observations or a mismatched corpus size
+leaves engine coverage unavailable. The recorded size alone cannot establish
+that two corpora contain the same records. A run that would clear, search or
+save the corpus first refuses an occupied `.tmp` receipt name, so the existing
+corpus and receipts stay unchanged; a populated resume with its report needs
+no scratch names.
 
 ## Configuration
 
 The single control surface is [`docs/manuscript/config.yaml`](docs/manuscript/config.yaml)
 (copy [`docs/manuscript/config.yaml.example`](docs/manuscript/config.yaml.example) to start a
 fresh configuration). Its `project_config.search.term`, `query`, `arxiv_queries`,
-`relevance_keywords`, `subfield_keywords`, and `hypothesis_definitions` blocks define
+`relevance_keywords`, `subfield_keywords`, `subfield_priorities` and `hypothesis_definitions` blocks define
 what is searched and how records are classified; `project_config.search.engines`
 toggles each engine; `project_config.fulltext`, `project_config.embeddings`,
 `project_config.sampling`, and `project_config.reproducibility_assessment`
@@ -145,14 +164,20 @@ configure the optional full-text, embedding, deterministic-sampling, and
 reproducibility stages. Full-text download and reproducibility assessment are
 explicit opt-ins: run script `11` before its consumer, script `10`.
 
+For overlapping subfield matches the lowest configured rank wins. Equal ranks
+use the number of matching keywords and then the domain name. Unmatched records
+appear as `unclassified` in counts, timelines and document labels. The subfield
+table includes them in the denominator and excludes them from the domain ranking.
+
 ## Outputs and validation
 
-The pipeline writes all artifacts under `output/` (corpus JSONL, analysis JSON,
-figures, rendered manuscript). These artifacts are regenerable; the canonical
-public exemplar also tracks its latest publication-evidence snapshot in Git. The
-**validate** stage (`scripts/pipeline/stage_04_validate.py` / stage 04) checks the rendered
-output, and the project test suite plus the ≥90 % coverage gate validate `src/`
-before any figures or manuscript numbers are trusted.
+A separate project with approved retained inputs writes report products to
+`output/`. Use a fresh destination to preserve the tracked snapshot. Keep the
+complete variable map private. The
+monorepo **validate** stage (`scripts/pipeline/stage_04_validate.py`) checks
+rendered output. The local test command enforces the 90% coverage threshold for
+`src/`. Verify figures and manuscript numbers against the corresponding inputs
+and regenerated artifacts before publication.
 
 Prepare the project's own declared environment first, following
 [the shared run surface](https://github.com/docxology/template/blob/main/README.md#run-surface). Stage 01 admits that
@@ -234,12 +259,13 @@ Navigation links to in-tree documents (keeps them discoverable):
 <!-- foam-orphan-nav:end -->
 
 
-## Optional hardening
+## Local verification
 
-Default CI builds this template's wheel and runs focused behavioral tests. Further
-hardening can add live database retrieval, extraction calibration and stable provider exports. The complete suites and native/provider acceptance remain opt-in;
-CI for this exemplar runs from the [docxology/template](https://github.com/docxology/template)
-monorepo (`projects/templates/template_literature_meta_analysis`); the standalone
-repository ships no separate workflow. See the monorepo's
-[functional CI and hardening](https://github.com/docxology/template/blob/main/docs/development/ci.md)
-for commands and the evidence each lane establishes.
+Hosted GitHub Actions are disabled by design. The workflow files describe
+the checks. A hosted result requires a run record for the commit under review.
+Follow the
+[standalone setup](STANDALONE.md#validation-commands) to build the pinned platform
+wheel or supply a reviewed wheel. Run the [local checks](docs/verification.md)
+for documentation links, dependency consistency, test coverage and the three
+configured Markdown sections. Verify the generated analysis, tokenized chapters
+and any live provider results separately.

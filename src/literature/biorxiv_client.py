@@ -8,18 +8,10 @@ public API hosted at ``https://api.biorxiv.org``. The ``server`` parameter
 (``"biorxiv"`` or ``"medrxiv"``) selects which corpus is queried — mirroring
 the ``source`` parameter precedent in ``sovietrxiv_client``.
 
-**This is NOT a free-text search API.** bioRxiv's public API exposes no
-query/search parameter at all: a call to the ``details`` endpoint returns
-*every* preprint posted within a given date interval, paginated 100-at-a-time
-via an integer ``cursor``. ``search_biorxiv`` is therefore a **date-window-
-then-filter** engine, not true full-text search: it walks the date window
-page by page and keeps only the items where every whitespace-split query
-term appears (case-insensitively) in the concatenated title + abstract —
-exactly the approach already verified working in the reference connector at
-``infrastructure/search/connectors/impl/biorxiv.py``. Callers should not
-expect ranked-by-relevance results, and a query with very common terms over
-a wide date range may need many pages before ``max_results`` matches are
-found (or the page cap below is hit first).
+The details API exposes a date interval and cursor, without a free-text
+query. The adapter filters titles and abstracts locally. Quoted phrases
+remain intact, adjacent terms are required together and OR introduces
+an alternative. Results are unranked.
 
 Response shape for one page::
 
@@ -39,18 +31,11 @@ Response shape for one page::
         "messages": [...],
     }
 
-Pagination: the cursor is a 0-based integer offset advanced by 100 (the
-API's fixed page size) after each request. A page returning fewer than 100
-raw items is the last page. To bound worst-case latency against a query
-whose terms never/rarely match within the default (2013–2099) window, the
-walk hard-stops after ``BIORXIV_MAX_PAGES`` (20) pages — 2000 raw items —
-even if fewer than ``max_results`` matches have been found. This is a
-deliberate, documented constraint, not a bug.
-
-All functions accept an injectable ``base_url`` for testing with
-pytest-httpserver, reuse ``literature.http.request_with_retry`` for the page
-GET, and never raise to the caller: any HTTP/parse/timeout error is logged
-as a warning and the matches collected so far are returned (``[]`` if none).
+The first page provides an archive size when available. For intervals
+larger than the page budget, use that page only as a probe and walk the
+newest pages first. Without a total, follow the API's forward cursors.
+The request budget includes the probe. Report an incomplete search if
+the budget expires while more matches could remain.
 
 API reference: https://api.biorxiv.org
 """
@@ -65,6 +50,8 @@ import requests
 from template_literature_meta_analysis.literature.http import request_with_retry
 
 from .models import Author, Paper
+from .query_router import query_alternatives
+from .search_result import SearchResult, page_total, response_json
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +139,9 @@ def _parse_biorxiv_paper(item: dict, server: str) -> Paper:
         Paper populated from the bioRxiv/medRxiv fields. Pure: no I/O.
     """
     title = item.get("title") or ""
-    abstract = item.get("abstract") or ""
+    abstract = item.get("abstract")
+    if abstract is None:
+        abstract = ""
     authors = _extract_authors(item.get("authors"))
     year = _extract_year(item.get("date"))
     doi = item.get("doi") or None
@@ -179,12 +168,13 @@ def _matches_query(item: dict, terms: list[str]) -> bool:
 
     Args:
         item: Raw collection entry (title/abstract fields).
-        terms: Lower-cased, whitespace-split query terms.
+        terms: Required lower-case terms or phrases from one alternative.
 
     Returns:
         True if all terms are present in the concatenated text.
     """
     text = f"{item.get('title', '') or ''} {item.get('abstract', '') or ''}".lower()
+    text = " ".join(text.split())
     return all(term in text for term in terms)
 
 
@@ -196,22 +186,15 @@ def search_biorxiv(
     session: Optional[requests.Session] = None,
     delay_override: Optional[Callable[[float], None]] = None,
     server: str = "biorxiv",
-) -> list[Paper]:
+) -> SearchResult:
     """Search bioRxiv/medRxiv for papers matching a free-text query.
 
-    Not true full-text search: walks the default (2013–2099) date window
-    page by page (100 raw items per page, cursor-based) and keeps only items
-    where every whitespace-split query term appears case-insensitively in
-    the concatenated title + abstract. Stops when ``max_results`` matches
-    have been collected, a page returns fewer than ``BIORXIV_PAGE_SIZE`` raw
-    items (the last page), or ``BIORXIV_MAX_PAGES`` pages have been walked
-    (whichever comes first). Graceful by contract: any network error,
-    non-200 status, or malformed payload is logged and the matches collected
-    so far are returned (``[]`` if none) — this function never raises.
+    Search at most BIORXIV_MAX_PAGES pages and preserve any records
+    collected before a failure or truncation.
 
     Args:
-        query: Free-text query. Split on whitespace into required terms;
-            an empty query matches every item in the window.
+        query: Quoted phrases and required terms, with optional OR branches.
+            An empty query matches every item in the window.
         max_results: Maximum number of matching results to retrieve.
         base_url: API base URL (injectable for testing). The per-page
             endpoint is ``f"{base_url}/details/{server}/{interval}/{cursor}/json"``.
@@ -225,85 +208,73 @@ def search_biorxiv(
         List of Paper objects (possibly empty).
     """
     http = session or requests.Session()
-    matches: list[Paper] = []
-    terms = [t.lower() for t in query.split() if t.strip()]
+    matches = SearchResult()
+    alternatives = query_alternatives(query) if query.strip() else [[]]
     interval = f"{BIORXIV_YEAR_MIN}-01-01/{BIORXIV_YEAR_MAX}-12-31"
 
     try:
         cursor = 0
-        page_num = 0
-
-        while len(matches) < max_results and page_num < BIORXIV_MAX_PAGES:
-            page_num += 1
+        descending = False
+        total = None
+        for page_num in range(BIORXIV_MAX_PAGES):
+            if len(matches) >= max_results:
+                break
             url = f"{base_url}/details/{server}/{interval}/{cursor}/json"
-
-            logger.info(
-                "bioRxiv/%s page %d: fetching cursor=%d (matches so far: %d, target: %d)",
-                server,
-                page_num,
-                cursor,
-                len(matches),
-                max_results,
+            response = request_with_retry(
+                http, "GET", url, delay_override=delay_override, stats=matches.http
             )
-
-            try:
-                response = request_with_retry(http, "GET", url, delay_override=delay_override)
-                payload = response.json()
-                # Parse inside the try so the "never raises" contract also
-                # covers any payload-shape surprise during extraction — not
-                # just the network/JSON-decode boundary.
-                if not isinstance(payload, dict):
-                    break
-                items = payload.get("collection", [])
-                if not isinstance(items, list):
-                    break
-            except (requests.RequestException, ValueError) as e:
-                # RequestException covers transport + retried HTTP errors;
-                # ValueError covers a malformed JSON body (requests'
-                # JSONDecodeError subclasses both). Either way: stop and
-                # return what we have rather than raising to the caller.
-                logger.warning("bioRxiv/%s search stopped early: %s", server, e)
-                break
-
-            raw_count = len(items)
-            for item in items:
-                if not isinstance(item, dict):
+            payload = response_json(response)
+            items, received = matches.response_page(payload, "collection", BIORXIV_PAGE_SIZE)
+            messages = payload.get("messages") or []
+            if messages:
+                message = messages[0]
+                if not isinstance(message, dict) or str(message.get("status", "ok")).lower() != "ok":
+                    raise ValueError("Invalid preprint response status")
+                total = page_total(message.get("total"), total)
+                if page_num == 0 and total is not None and total > BIORXIV_PAGE_SIZE * BIORXIV_MAX_PAGES:
+                    if received > BIORXIV_PAGE_SIZE:
+                        matches.truncate("overfull_page")
+                        break
+                    # Cursor zero is the oldest slice. Spend the remaining
+                    # budget on the tail, including a short final page.
+                    cursor = ((total - 1) // BIORXIV_PAGE_SIZE) * BIORXIV_PAGE_SIZE
+                    descending = True
                     continue
-                if not _matches_query(item, terms):
-                    continue
-                matches.append(_parse_biorxiv_paper(item, server))
-                if len(matches) >= max_results:
-                    break
 
-            logger.info(
-                "bioRxiv/%s page %d: %d raw items, %d cumulative matches",
-                server,
-                page_num,
-                raw_count,
-                len(matches),
+            matches.collect(
+                items,
+                lambda item: _parse_biorxiv_paper(item, server),
+                limit=max_results,
+                include=lambda item: any(_matches_query(item, terms) for terms in alternatives),
             )
 
-            if raw_count < BIORXIV_PAGE_SIZE:
-                logger.info("bioRxiv/%s: last page reached (raw_count < page size)", server)
+            if total is not None and cursor + received > total:
+                matches.truncate("inconsistent_total")
                 break
-
-            cursor += BIORXIV_PAGE_SIZE
-
-        if len(matches) < max_results and page_num >= BIORXIV_MAX_PAGES:
-            logger.warning(
-                "bioRxiv/%s search stopped: hit the %d-page cap before finding %d matches",
-                server,
-                BIORXIV_MAX_PAGES,
-                max_results,
-            )
+            if received > BIORXIV_PAGE_SIZE:
+                matches.truncate("overfull_page")
+                break
+            if len(matches) >= max_results:
+                break
+            if total is not None and received < min(BIORXIV_PAGE_SIZE, total - cursor):
+                matches.truncate("short_page")
+                break
+            if descending:
+                cursor -= BIORXIV_PAGE_SIZE
+            elif received < BIORXIV_PAGE_SIZE or (total is not None and cursor + received >= total):
+                break
+            else:
+                cursor += BIORXIV_PAGE_SIZE
+        else:
+            if len(matches) < max_results:
+                matches.truncate("page_limit")
+                logger.warning("%s search reached the %d-page cap", server, BIORXIV_MAX_PAGES)
+    except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+        matches.fail(exc)
+        logger.warning("%s search stopped early: %s", server, matches.detail)
     finally:
         if session is None:
             http.close()
 
-    logger.info(
-        "bioRxiv/%s search complete: %d matches for query %r",
-        server,
-        len(matches),
-        query[:80],
-    )
-    return matches[:max_results]
+    logger.info("%s search complete: %d matches", server, len(matches))
+    return matches

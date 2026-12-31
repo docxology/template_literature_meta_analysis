@@ -1,76 +1,63 @@
-# Results: Citation Network
+# Citation Network
 
-## RQ4: Citation Geometry
+## RQ4 — Recorded links
 
-Resolving each record's references against the corpus yields an intra-corpus citation
-graph (built and analyzed with NetworkX [@hagberg2008exploring]) of {{CITATION_NODES}}
-nodes and {{CITATION_EDGES}} edges across {{CITATION_COMPONENTS}} connected components,
-with a graph density of {{CITATION_DENSITY_PCT}}\% and a mean in-degree of
-{{MEAN_IN_DEGREE}}. Of {{CITATION_TOTAL_REFS}} total outgoing references,
-{{CITATION_RESOLUTION_PCT}}\% resolve to another record inside the corpus — a resolution
-rate that reflects how self-contained the retrieved slice of the literature is rather
-than the underlying citation density of any single work.
+{{REFERENCE_COVERAGE}} Repeated links between the same ordered pair count
+once in the graph. An unmatched identifier can reflect missing metadata or
+a work outside the analysis. The match rate cannot establish which
+explanation applies or how complete the search was.
 
-The citation network has {{CITATION_COMMUNITIES}} communities (detected by modularity
-optimization), a maximum in-degree of {{CITATION_MAX_IN_DEGREE}} (the most-cited paper
-within the corpus), and a maximum out-degree of {{CITATION_MAX_OUT_DEGREE}} (the paper
-that cites the most other corpus members).
+The directed graph [@hagberg2008exploring] has {{CITATION_NODES}} nodes,
+{{CITATION_EDGES}} edges and {{CITATION_COMPONENTS}} weakly connected
+components. Density is {{CITATION_DENSITY_PCT}}\%. Greedy modularity optimization [@clauset2004finding]
+on the undirected projection yields {{CITATION_COMMUNITIES}} communities,
+including {{SINGLETON_COMMUNITIES}} singletons. Communities describe this
+graph and do not establish distinct research specialties.
 
-## Centrality Analysis
+## Centrality
 
-Centrality scores (PageRank [@page1999pagerank] and HITS) and modularity-based community
-detection [@clauset2004finding] are rounded and ranked with a stable tiebreaker so the
-reported hub and authority rankings are byte-reproducible across runs despite the
-floating-point non-associativity of the underlying iterative solvers.
-
-**Table 4. Top 5 papers by PageRank.**
+PageRank [@page1999pagerank] and HITS summarize link patterns within this
+graph. The rankings depend on which records have reference lists.
+The tables omit the `doi:` prefix for DOI keys and retain other prefixes.
 
 {{TOP_PAGERANK_TABLE}}
 
-**Table 5. Top 5 authority papers (HITS).**
+: Leading records by PageRank. {#tbl:pagerank}
 
 {{TOP_AUTHORITIES_TABLE}}
 
-**Table 6. Top 5 hub papers (HITS).**
+: Leading records by HITS authority score. {#tbl:authorities}
 
 {{TOP_HUBS_TABLE}}
 
-The most influential paper by PageRank (DOI {{TOP_PAGERANK_DOI}}) is a foundational work
-that anchors the citation structure — its high authority score confirms it is frequently
-cited by other corpus members. Hub papers, which cite many other corpus members, serve as
-integrative reviews or meta-analyses that connect disparate threads of the literature.
+: Leading records by HITS hub score. {#tbl:hubs}
+
+The network view selects records by incoming links in the full graph.
+Ties at the cutoff follow the input order. Only links between selected
+records appear. Node size and the numbered key use incoming links within
+this smaller graph, with ties in the key ordered by record ID. The
+community assignments come from the full graph.
 
 <!-- FIGURE: citation_network.png -->
-![Citation network for {{SEARCH_TERM_TITLE}}. Nodes represent papers; directed edges represent citation links. Node colours indicate community membership ({{CITATION_COMMUNITIES}} communities detected by modularity optimization). Layout uses a spring-based algorithm with a fixed seed for reproducibility.](../output/figures/citation_network.png "Citation Network"){#fig:citation_network}
+![Arrows connect up to 100 records with the highest full-graph in-degrees. Larger nodes receive more links in this subset. The numbered key identifies up to five leaders by internal in-degree. The title gives both graph sizes. Colours distinguish communities when a complete key fits.](../figures/citation_network.png "Citation Network Subset"){#fig:citation_network}
+
+{{IN_DEGREE_SUMMARY}} These are counts of links in this graph. The separate
+metadata distribution has {{METADATA_ZERO_CITATIONS}} records with a
+reported citation count of zero.
 
 <!-- FIGURE: degree_distribution.png -->
-![Degree distribution for the {{SEARCH_TERM_TITLE}} citation network. The histogram shows the frequency of each in-degree value on a log-linear scale, revealing the heavy-tailed structure characteristic of citation networks.](../output/figures/degree_distribution.png "Degree Distribution"){#fig:degree_distribution}
+![Full-graph in-degree. When the maximum exceeds 20, only positive degrees enter log-spaced bins and both axes are logarithmic. Otherwise the bins include zero on linear axes. Title statistics include all nodes.](../figures/degree_distribution.png "In-degree Distribution"){#fig:degree_distribution}
 
-The heavy-tailed degree distribution is characteristic of citation networks: a small
-number of highly-cited papers anchor the structure, while the long tail of low-degree
-nodes represents newer or peripheral works. The low graph density
-({{CITATION_DENSITY_PCT}}\%) reflects the sparsity of intra-corpus citation links —
-most papers cite works outside the retrieved slice, which is expected for a
-max-results-capped retrieval.
+The undirected projection has degree assortativity {{DEGREE_ASSORTATIVITY}}
+and mean clustering coefficient {{AVG_CLUSTERING}}. Assortativity here
+compares the degrees of adjacent nodes after dropping direction. It cannot
+distinguish citing from cited records.
 
-## Advanced Network Metrics
-
-Beyond PageRank and HITS, the network analysis computes betweenness centrality (which
-papers bridge different communities), closeness centrality (which papers are near all
-others), degree assortativity (do highly-cited papers cite other highly-cited papers?),
-and average clustering coefficient (how tightly knit are local neighborhoods).
-
-The degree assortativity coefficient is {{DEGREE_ASSORTATIVITY}}, and the average
-clustering coefficient is {{AVG_CLUSTERING}}. A negative assortativity indicates that
-highly-cited papers tend to cite less-cited papers (dissortative mixing), which is
-typical of citation networks where review papers (high in-degree) cite many primary
-studies (low in-degree).
-
-**Table 7. Top 5 papers by betweenness centrality.**
+For graphs above 500 nodes, directed betweenness uses 200 sampled source
+nodes with seed 42. Smaller graphs use all sources. Sampled ranks can
+differ from exact ranks. A high value alone does not show that removing a
+record would disconnect the graph.
 
 {{TOP_BETWEENNESS_TABLE}}
 
-Papers with high betweenness centrality serve as bridges between different topical
-communities in the citation network — their removal would fragment the graph into
-disconnected components. These bridging papers are often review articles or
-methodological papers that connect disparate research threads.
+: Leading records by estimated betweenness. {#tbl:betweenness}

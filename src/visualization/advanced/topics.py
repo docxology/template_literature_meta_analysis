@@ -9,6 +9,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 
 from template_literature_meta_analysis.visualization.style import VIZ_CONFIG
@@ -28,12 +29,12 @@ def plot_topic_term_bars(topics: list[dict], output_path: Path) -> Path:
         plt.close(fig)
         return output_path
 
-    ncols = min(n_topics, 3)
+    ncols = min(n_topics, 2)
     nrows = (n_topics + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 4 * nrows), dpi=VIZ_CONFIG["dpi"])
-    if n_topics == 1:
-        axes = np.array([axes])
-    axes = np.atleast_2d(axes)
+    fig, axes = plt.subplots(
+        nrows, ncols, squeeze=False, sharex=True, figsize=(5.5 * ncols, 4.4 * nrows), dpi=VIZ_CONFIG["dpi"],
+    )
+    axes[0, 0].xaxis.set_major_locator(MaxNLocator(nbins=3))
     palette = VIZ_CONFIG["palette"]
 
     for idx, topic in enumerate(topics):
@@ -58,6 +59,8 @@ def plot_topic_term_bars(topics: list[dict], output_path: Path) -> Path:
             fontsize=VIZ_CONFIG["font_size"],
             fontweight="bold",
         )
+        ax.tick_params(axis="x", labelbottom=True, labelsize=max(16, VIZ_CONFIG["tick_size"]))
+        ax.set_axisbelow(True)
         ax.grid(axis="x", alpha=VIZ_CONFIG["grid_alpha"])
 
     for idx in range(n_topics, nrows * ncols):
@@ -65,10 +68,9 @@ def plot_topic_term_bars(topics: list[dict], output_path: Path) -> Path:
         axes[row, col].set_axis_off()
 
     fig.suptitle(
-        "NMF Topic — Top Terms",
+        "NMF terms · shared weight scale",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
-        y=1.02,
     )
     plt.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
@@ -121,21 +123,17 @@ def plot_cooccurrence_matrix(
         cooc /= max_val
 
     im = ax.imshow(cooc, cmap="Blues", interpolation="nearest", vmin=0, vmax=1)
-    ax.set_xticks(range(n))
-    ax.set_xticklabels(
-        top_terms,
-        rotation=45,
-        ha="right",
-        fontsize=max(VIZ_CONFIG["font_size"] - 3, 16),
-    )
-    ax.set_yticks(range(n))
-    ax.set_yticklabels(top_terms, fontsize=max(VIZ_CONFIG["font_size"] - 3, 16))
+    # Index the columns by the matching row labels instead of repeating 30 angled terms.
+    tick_size = max(VIZ_CONFIG["font_size"] - 2, 16)
+    ax.set_xticks(range(n), labels=range(1, n + 1), fontsize=tick_size, rotation=90)
+    ax.set_yticks(range(n), labels=[f"{i}  {term}" for i, term in enumerate(top_terms, 1)], fontsize=tick_size)
     ax.set_title(
         "Term Co-occurrence Matrix",
         fontsize=VIZ_CONFIG["title_size"],
         fontweight="bold",
     )
-    fig.colorbar(im, ax=ax, label="Normalized Co-occurrence", shrink=0.8)
+    scale = "Joint document count / largest pair count" if max_val else "No co-occurrences"
+    fig.colorbar(im, ax=ax, label=scale, shrink=0.8)
     plt.tight_layout()
     fig.savefig(output_path, dpi=VIZ_CONFIG["dpi"], bbox_inches="tight")
     plt.close(fig)

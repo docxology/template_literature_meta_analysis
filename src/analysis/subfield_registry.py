@@ -116,7 +116,8 @@ GENERIC_DEFAULT_SUBFIELDS: dict[str, dict] = {
             "generative model",
         ],
         "description": "A2: Qualitative, conceptual, and review-style discussion",
-        "priority": 4,  # Lowest priority — catch-all
+        "priority": 4,
+        "default": True,  # Only the built-in taxonomy uses this legacy catch-all.
     },
     "B_tools": {
         "keywords": [
@@ -296,20 +297,25 @@ def load_subfields_from_config(config_path: Path, *, source_bytes: bytes | None 
         logger.warning("Cannot read config %s: %s; using defaults", config_path, exc)
         return dict(GENERIC_DEFAULT_SUBFIELDS)
 
-    subfield_kw = data.get("subfield_keywords") or data.get("project_config", {}).get("subfield_keywords")
+    section = data if data.get("subfield_keywords") else data.get("project_config", {})
+    subfield_kw = section.get("subfield_keywords")
     if not subfield_kw or not isinstance(subfield_kw, dict):
         logger.info("No subfield_keywords in config; using defaults")
         return dict(GENERIC_DEFAULT_SUBFIELDS)
 
     result: dict[str, dict] = {}
-    priority_map = {"C": 1, "B": 2, "A1": 3, "A2": 4}
-    for name, keywords in subfield_kw.items():
+    priorities = section.get("subfield_priorities", {})
+    if not isinstance(priorities, dict) or any(
+        name not in subfield_kw or type(rank) is not int or rank < 1 for name, rank in priorities.items()
+    ):
+        raise ValueError("subfield_priorities must map known subfields to positive integers")
+
+    legacy_ranks = {"C": 1, "B": 2, "A1": 3, "A2": 4}
+    for position, (name, keywords) in enumerate(subfield_kw.items(), 1):
         if isinstance(keywords, list):
-            priority = 4
-            for prefix, prio in priority_map.items():
-                if name.startswith(prefix):
-                    priority = prio
-                    break
+            legacy = re.match(r"^(C|B|A1|A2)\d*(?:_|$)", name)
+            fallback = legacy_ranks[legacy[1]] if legacy else position
+            priority = priorities.get(name, fallback)
             result[name] = {
                 "keywords": keywords,
                 "description": name.replace("_", " ").title(),

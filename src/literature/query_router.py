@@ -28,6 +28,25 @@ from typing import Literal, Sequence
 
 QueryType = Literal["academic", "industry", "mixed"]
 
+
+def query_alternatives(query: str) -> list[list[str]]:
+    """Split a flat query into OR branches of required terms and quoted phrases."""
+    groups: list[list[str]] = []
+    terms: list[str] = []
+    for token in re.findall(r'"[^"]*"|[^"\s]+', query.lower()):
+        if token == "or":
+            if terms:
+                groups.append(terms)
+                terms = []
+        elif token != "and":
+            term = " ".join(token.strip('"').split())
+            if term:
+                terms.append(term)
+    if terms:
+        groups.append(terms)
+    return groups
+
+
 _DOI_RE = re.compile(r"\b10\.\d{4,9}/\S+\b", re.IGNORECASE)
 _ARXIV_RE = re.compile(r"\b\d{4}\.\d{4,5}(?:v\d+)?\b", re.IGNORECASE)
 

@@ -15,6 +15,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 
 # Ensure infrastructure is importable
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -211,6 +212,7 @@ def _write_pipeline_output(output_dir: Path) -> None:
         "connected_components": 1,
         "num_communities": 1,
         "total_references": 3,
+        "metric_status": {"pagerank": "computed"},
         "top_pagerank": {"paper_a": 0.4, "paper_b": 0.35},
     }
     (output_dir / "citation_network.json").write_text(json.dumps(citation))
@@ -302,9 +304,10 @@ class TestComputeVariables:
         # Assertions
         assert variables["TOTAL_ASSERTIONS"] == "45"
 
-        # Hypothesis scores
-        assert variables["PRIMARY_EFFICACY_SCORE"] == "+0.82"
-        assert variables["MECHANISTIC_BASIS_SCORE"] == "-0.10"
+        # Legacy score and direction aliases must not bypass the manuscript hold.
+        assert "PRIMARY_EFFICACY_SCORE" not in variables
+        assert "MECHANISTIC_BASIS_SCORE" not in variables
+        assert "PRIMARY_EFFICACY_SUPPORT" not in variables
 
         # Topics
         assert variables["NUM_TOPICS"] == "2"
@@ -339,20 +342,21 @@ class TestComputeVariables:
         # No temporal data, so temporal variables should be absent
         assert "YEAR_START" not in variables
 
-    def test_citation_without_total_refs(self, tmp_path):
-        """Citation variables compute from corpus when total_references=0."""
+    def test_zero_analyzed_references_do_not_inherit_retrieved_references(self, tmp_path):
+        """The retained corpus may contain references outside the analyzed sample."""
         (tmp_path / "corpus.jsonl").write_text(json.dumps({"title": "A", "references": ["r1", "r2"]}) + "\n")
         citation = {
             "num_nodes": 1,
-            "num_edges": 2,
-            "density": 0.5,
-            "avg_in_degree": 2.0,
+            "num_edges": 0,
+            "density": 0.0,
+            "avg_in_degree": 0.0,
             "connected_components": 1,
-            "total_references": 0,  # Force fallback to corpus counting
+            "total_references": 0,
         }
         (tmp_path / "citation_network.json").write_text(json.dumps(citation))
         variables = compute_variables(tmp_path)
-        assert variables["CITATION_TOTAL_REFS"] == "2"
+        assert variables["CITATION_TOTAL_REFS"] == "0"
+        assert variables["CITATION_RESOLUTION_PCT"] == "N/A"
 
     def test_citation_no_refs_anywhere(self, tmp_path):
         """Citation variables when no references in corpus or JSON."""
@@ -368,7 +372,7 @@ class TestComputeVariables:
         (tmp_path / "citation_network.json").write_text(json.dumps(citation))
         variables = compute_variables(tmp_path)
         assert variables["CITATION_TOTAL_REFS"] == "0"
-        assert variables["CITATION_RESOLUTION_PCT"] == "0.0"
+        assert variables["CITATION_RESOLUTION_PCT"] == "N/A"
 
     def test_citation_top_authorities_and_hubs_populated(self, tmp_path):
         """TOP_AUTHORITIES_TABLE and TOP_HUBS_TABLE are populated when data is present."""
@@ -380,6 +384,7 @@ class TestComputeVariables:
             "avg_in_degree": 0.67,
             "connected_components": 1,
             "total_references": 2,
+            "metric_status": {"authorities": "computed", "hubs": "computed"},
             "top_authorities": {"doi:10.1/a": 0.8, "doi:10.1/b": 0.5},
             "top_hubs": {"doi:10.1/c": 0.7, "doi:10.1/d": 0.4},
         }
@@ -394,13 +399,13 @@ class TestComputeVariables:
         variables = compute_variables(tmp_path)
         assert variables["NUM_FIGURES"] == "pending"
 
-    def test_hypothesis_scores_dict_format(self, tmp_path):
-        """Handle hypothesis scores in nested dict format."""
+    def test_nested_hypothesis_scores_have_no_numeric_alias(self, tmp_path):
+        """Nested values also lack claim and extraction provenance."""
         (tmp_path / "corpus.jsonl").write_text("")
         scores = {"PRIMARY_EFFICACY": {"score": 0.75, "ci_low": 0.6}}
         (tmp_path / "hypothesis_scores.json").write_text(json.dumps(scores))
         variables = compute_variables(tmp_path)
-        assert variables["PRIMARY_EFFICACY_SCORE"] == "+0.75"
+        assert "PRIMARY_EFFICACY_SCORE" not in variables
 
     def test_cagr_large_value(self, tmp_path):
         """CAGR_PCT always formatted as a percentage (multiplied by 100).
@@ -452,8 +457,8 @@ class TestComputeVariables:
         subfield = {"A1_formal": 0, "B_tools": 0, "C1_neuroscience": 0}
         (tmp_path / "subfield_classification.json").write_text(json.dumps(subfield))
         variables = compute_variables(tmp_path)
-        # All-zero total -> every share renders 0.0% (no ZeroDivisionError).
-        assert "0.0%" in variables["SUBFIELD_TABLE"]
+        # A measured zero count has no defined share when the denominator is zero.
+        assert "| 0 | — |" in variables["SUBFIELD_TABLE"] and "0.0%" not in variables["SUBFIELD_TABLE"]
         assert "A1 Formal" in variables["SUBFIELD_TABLE"]
 
     def test_assertion_pct_computed(self, tmp_path):
@@ -469,8 +474,8 @@ class TestComputeVariables:
         assert variables["ASSERTION_SUPPORT_PCT"] == "80.0"
         assert variables["ASSERTION_CONTRADICT_PCT"] == "20.0"
 
-    def test_assertion_pct_zero_when_no_support_or_contradict(self, tmp_path):
-        """Assertion percentages are 0.0 when supports=0 and contradicts=0."""
+    def test_assertion_pct_pending_when_no_support_or_contradict(self, tmp_path):
+        """A zero directional denominator leaves the percentages unavailable."""
         (tmp_path / "corpus.jsonl").write_text("")
         assertion = {
             "total_assertions": 15,
@@ -478,8 +483,8 @@ class TestComputeVariables:
         }
         (tmp_path / "assertion_summary.json").write_text(json.dumps(assertion))
         variables = compute_variables(tmp_path)
-        assert variables["ASSERTION_SUPPORT_PCT"] == "0.0"
-        assert variables["ASSERTION_CONTRADICT_PCT"] == "0.0"
+        assert variables["ASSERTION_SUPPORT_PCT"] == "pending"
+        assert variables["ASSERTION_CONTRADICT_PCT"] == "pending"
 
     def test_assertion_pct_not_produced_when_missing(self, tmp_path):
         """ASSERTION_*_PCT keys absent when assertion_summary.json is missing."""
@@ -545,7 +550,8 @@ class TestInjectVariables:
             inject_variables(content, variables, lenient=False)
 
 
-def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path) -> None:
+@pytest.mark.parametrize("layout", ["manuscript", "docs/manuscript"])
+def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path, layout: str) -> None:
     """Run the real project entrypoint and replay the actual word-token callback."""
     import shutil
 
@@ -559,8 +565,8 @@ def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path) -> 
     for name in ("05_inject_variables.py", "_bootstrap.py"):
         shutil.copy2(source / "scripts" / name, project / "scripts")
     shutil.copytree(source / "src", project / "src", ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
-    manuscript = project / "manuscript"
-    manuscript.mkdir()
+    manuscript = project / layout
+    manuscript.mkdir(parents=True)
     section = manuscript / "02e_methods_viz_injection.md"
     section.write_text("{{SEARCH_TERM}} and {{SEARCH_TERM}} grew {{CAGR_PCT}}%.\n", encoding="utf-8")
     config = manuscript / "config.yaml"
@@ -589,6 +595,7 @@ def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path) -> 
     assert not retained.exists() and not rendered.exists()
     expected = compute_variables(output)
     invoke()
+    assert retained.stat().st_mode & 0o777 == 0o600
     values = json.loads(retained.read_bytes())
     assert values == expected
     assert rendered.read_text(encoding="utf-8") == "café and café grew 12.50%.\n"
@@ -597,14 +604,64 @@ def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path) -> 
     )
     assert [item.key for item in replay.occurrences] == ["SEARCH_TERM", "SEARCH_TERM", "CAGR_PCT"]
 
+    def snapshot_inputs() -> dict[Path, tuple[int, int, int, int, bytes]]:
+        files = {}
+        for directory in (manuscript, data, rendered.parent):
+            for path in directory.iterdir():
+                info = path.lstat()
+                payload = path.read_bytes() if path.is_file() else b""
+                files[path] = info.st_dev, info.st_ino, info.st_mode, info.st_mtime_ns, payload
+        return files
+
+    def verify(failure: str = "") -> None:
+        before = snapshot_inputs()
+        invoke("--check-render-inputs", failure=failure)
+        assert snapshot_inputs() == before
+
     saved = retained.read_bytes(), rendered.read_bytes()
+    verify()
+    original_section = section.read_bytes()
+    section.write_bytes(b"New prose with {{SEARCH_TERM}}.\n")
+    verify("Stale hydrated render input")
+    section.write_bytes(original_section)
+
+    parked = tmp_path / "private-map.json"
+    retained.rename(parked)
+    verify("Missing private replay map")
+    assert not retained.exists()
+    parked.rename(retained)
+    retained.write_bytes(b" " + saved[0])  # Same values, different canonical bytes.
+    verify("existing replay map")
+    retained.write_bytes(saved[0])
+    retained.chmod(0o644)
+    verify("existing replay map")
+    retained.chmod(0o600)
+    verify()
+    note = rendered.parent / "notes.md"
+    note.write_bytes(b"Unreviewed draft")
+    receipt = rendered.parent / "hydration_manifest.json"
+    prior = {
+        path: (path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes())
+        for path in (note, rendered, retained, receipt)
+    }
+    for args in (("--check-render-inputs",), ("--dry-run",), ()):
+        invoke(*args, failure="SDK render inputs")
+        for path, snapshot in prior.items():
+            assert (path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes()) == snapshot
+    note.rename(tmp_path / "notes.md")
+    original_config = config.read_bytes()
     config.write_text("project_config:\n  search:\n    term: changed\n", encoding="utf-8")
-    invoke("--dry-run")
-    assert saved == (retained.read_bytes(), rendered.read_bytes())
+    verify("existing replay map")
+    for args in (("--dry-run",), ()):
+        invoke(*args, failure="existing replay map")
+        assert saved == (retained.read_bytes(), rendered.read_bytes())
+    config.write_bytes(original_config)
     section.write_text("{{UNKNOWN_REQUIRED_VALUE}}\n", encoding="utf-8")
+    verify("Unresolved variables")
     invoke(failure="Unresolved variables")
     assert saved == (retained.read_bytes(), rendered.read_bytes())
 
+    config.write_text("project_config:\n  search:\n    term: changed\n", encoding="utf-8")
     section.write_text("{{SEARCH_TERM}}\n", encoding="utf-8")
     manifest = rendered.parent / "hydration_manifest.json"
     ownership = manifest.read_bytes()
@@ -622,8 +679,10 @@ def test_injection_retains_exact_inputs_for_native_hydration(tmp_path: Path) -> 
     outside.write_bytes(b"untouched")
     retained.unlink()
     retained.symlink_to(outside)
-    invoke(failure="linked output")
-    assert outside.read_bytes() == b"untouched" and rendered.read_bytes() == saved[1]
+    for args in (("--dry-run",), ()):
+        invoke(*args, failure="linked output")
+        assert outside.read_bytes() == b"untouched" and rendered.read_bytes() == saved[1]
+        assert manifest.read_bytes() == ownership
     retained.unlink()
     invoke()
     assert json.loads(retained.read_bytes()) == compute_variables(output)

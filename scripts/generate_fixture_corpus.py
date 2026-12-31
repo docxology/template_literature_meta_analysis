@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Thin orchestrator: write the deterministic synthetic fixture corpus to disk.
-
-All corpus-building logic lives in ``src/literature/fixture_corpus.py``; this script
-only handles CLI args and I/O. The committed fixture lets CI and a fresh clone run the
-whole pipeline offline with byte-identical outputs.
-
-Usage::
-
-    uv run python scripts/generate_fixture_corpus.py            # -> data/fixtures/<term>_corpus.jsonl
-    uv run python scripts/generate_fixture_corpus.py --n 120 --out output/data/corpus.jsonl
-"""
+"""Run the isolated synthetic demo or create a new standalone fixture file."""
 
 from __future__ import annotations
 
@@ -17,31 +7,40 @@ import argparse
 import sys
 from pathlib import Path
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_PROJECT_ROOT / "src"))
+_SCRIPTS = Path(__file__).resolve().parent
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-from template_literature_meta_analysis.literature.fixture_corpus import (
-    DEFAULT_N,
-    DEFAULT_SEED,
-    DEFAULT_TERM,
-    build_synthetic_corpus,
-)  # noqa: E402
+from _bootstrap import bootstrap_project
+
+PROJECT_ROOT = bootstrap_project()
+
+from template_literature_meta_analysis.literature.fixture_corpus import DEFAULT_N, DEFAULT_SEED, DEFAULT_TERM
+from template_literature_meta_analysis.offline_demo import run_offline_demo, write_fixture
 
 
 def main() -> int:
     """CLI entry point."""
-    parser = argparse.ArgumentParser(description="Generate a synthetic fixture corpus")
-    parser.add_argument("--term", default=DEFAULT_TERM)
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--demo", action="store_true", help="Run the fixed synthetic example in a new directory")
+    action.add_argument("--out", type=Path, help="Create only a new fixture JSONL outside project output")
+    parser.add_argument("--parent", type=Path, help="Existing parent for --demo, outside the project")
+    parser.add_argument("--dpi", type=int, help="Demo chart resolution (default 150)")
+    parser.add_argument("--term", default=DEFAULT_TERM, help="ID stem for --out. The example text stays fixed.")
     parser.add_argument("--n", type=int, default=DEFAULT_N)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
-
-    corpus = build_synthetic_corpus(args.term, args.n, args.seed)
-    out = args.out or (_PROJECT_ROOT / "data" / "fixtures" / f"{args.term}_corpus.jsonl")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    corpus.save(out)
-    print(f"{len(corpus)} records -> {out}")
+    if args.demo:
+        if (args.term, args.n, args.seed) != (DEFAULT_TERM, DEFAULT_N, DEFAULT_SEED):
+            parser.error("Only --out accepts custom fixture settings")
+        root = run_offline_demo(PROJECT_ROOT, parent=args.parent, dpi=150 if args.dpi is None else args.dpi)
+        print(f"Synthetic demonstration complete: {root}")
+    else:
+        if args.parent is not None or args.dpi is not None or args.n <= 0:
+            parser.error("Use --out with a positive record count and no demo options")
+        write_fixture(PROJECT_ROOT, args.out, term=args.term, n=args.n, seed=args.seed)
+        print(f"Synthetic fixture: {args.out}")
     return 0
 
 

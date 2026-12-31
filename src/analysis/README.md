@@ -7,9 +7,11 @@ All computation resides here; scripts in `scripts/` are thin orchestrators that 
 
 ### Subfield classification (`subfield_classifier.py`, `subfield_defaults.py`, `subfield_registry.py`)
 
-Classifies papers into one of the configured subfield domains using priority-weighted word-boundary
-keyword matching. Keyword data lives in `subfield_defaults.py`; config loading and the compiled
-pattern cache live in `subfield_registry.py`; `subfield_classifier.py` exposes the public API.
+Configured domains use word-boundary matches. Set `subfield_priorities` alongside
+`subfield_keywords` to assign positive integer ranks. Lower values win, then more
+matching keywords, then the domain name. Missing ranks use the legacy C/B/A1/A2
+prefix ranks or declaration order. The classifier keeps unmatched records under
+`unclassified` and preserves the built-in taxonomy's explicit default.
 
 Key functions:
 - `classify_paper(paper) -> str` — classify one paper

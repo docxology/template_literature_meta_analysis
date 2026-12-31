@@ -10,12 +10,7 @@ Test suite for verifying the probabilistic evidence scoring, nanopublication str
 
 ## Running the Tests
 
-```bash
-# General run
-uv run pytest tests/knowledge_graph/ -v
-
-# Target LLM extraction suite (six modules + shared fixtures)
-uv run pytest tests/knowledge_graph/test_llm_*.py -v
-```
-
-See **[AGENTS.md](AGENTS.md)** for detailed module logic verification protocols and data-mocking guidelines.
+Follow the [standalone setup](../../STANDALONE.md#validation-commands).
+Run the [focused tests](../../docs/testing/knowledge_graph.md) from the checkout root
+and the [full local checks](../../docs/verification.md) for coverage.
+See [AGENTS.md](AGENTS.md) for the module’s testing requirements.

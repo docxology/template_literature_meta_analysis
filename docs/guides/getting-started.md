@@ -1,13 +1,12 @@
 # Getting started
 
-A generic, idempotent literature meta-analysis exemplar. Point one config key at a search term and get a reproducible meta-analysis of the literature: multi-engine retrieval with graceful degradation, record de-duplication, full-text resolution, descriptive statistics, language/e
+This template combines literature metadata, removes duplicate records and
+produces a report. Start with the synthetic fixture described in the
+[standalone guide](../standalone.md).
 
 ## Run the local checks
 
-```bash
-python -m pytest -q
-```
-
-Inspect [../verification.md](../verification.md) for what each check proves and
-[../repository-standard.md](../repository-standard.md) for the repository
-contract.
+[Prepare the standalone environment](../../STANDALONE.md#validation-commands)
+with the platform wheel and development dependencies. Follow the
+[local verification commands](../verification.md) for this commit. See the
+[repository standard](../repository-standard.md) for the repository contract.

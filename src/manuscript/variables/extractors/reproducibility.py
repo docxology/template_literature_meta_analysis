@@ -25,37 +25,64 @@ _MAX_TABLE_ROWS = 15
 _TABLE_HEADER = ["| Paper | Composite | Content | Structural |", "| --- | --- | --- | --- |"]
 
 
+def _workflow_coverage(scores: dict[str, object]) -> str:
+    """Count reported extraction and quote checks without rating individual papers."""
+    rows = [row for row in scores.values() if isinstance(row, dict)]
+    if not rows or len(rows) != len(scores):
+        return "No usable workflow score records are available."
+    node_counts = [row.get("n_nodes") for row in rows]
+    known = [n for n in node_counts if type(n) is int and n >= 0]
+    rates = [row.get("quote_verification_rate") for row in rows]
+    observed = [rate for rate in rates if type(rate) in (float, int) and 0 <= rate <= 1]
+    return (
+        f"The retained file has {len(rows)} workflow score records. "
+        f"Node counts are available for {len(known)} records, including {known.count(0)} with no nodes. "
+        f"Quote verification rates were recorded for {len(observed)}, including {observed.count(0)} at zero. "
+        f"Rates were missing or invalid for {len(rows) - len(observed)}."
+    )
+
+
+def _valid_score(value: object) -> bool:
+    return type(value) in (float, int) and 0 <= value <= 1
+
+
+def _display_score(value: object) -> str:
+    return f"{value:.3f}" if _valid_score(value) else "pending"
+
+
 def extract_reproducibility(ctx: ExtractContext) -> dict[str, str]:
     """Process extract reproducibility."""
     variables: dict[str, str] = {}
     summary = ctx.load_json("reproducibility_summary.json")
-    if summary:
-        variables["REPRODUCIBILITY_MEAN_SCORE"] = f"{summary.get('mean_composite_score', 0.0):.3f}"
-        variables["REPRODUCIBILITY_N_PAPERS_SCORED"] = str(summary.get("n_papers_scored", 0))
-        variables["REPRODUCIBILITY_LOW_SCORE_COUNT"] = str(summary.get("n_low_score", 0))
-        low_score_threshold = summary.get("low_score_threshold", _DEFAULT_LOW_SCORE_THRESHOLD)
-    else:
-        logger.info("reproducibility_summary.json not found; reproducibility variables skipped")
-        variables["REPRODUCIBILITY_MEAN_SCORE"] = "pending"
-        variables["REPRODUCIBILITY_N_PAPERS_SCORED"] = "0"
-        variables["REPRODUCIBILITY_LOW_SCORE_COUNT"] = "0"
-        low_score_threshold = _DEFAULT_LOW_SCORE_THRESHOLD
+    scored = summary.get("n_papers_scored")
+    low = summary.get("n_low_score")
+    available = type(scored) is int and scored >= 0
+    variables["REPRODUCIBILITY_N_PAPERS_SCORED"] = str(scored) if available else "pending"
+    variables["REPRODUCIBILITY_LOW_SCORE_COUNT"] = (
+        str(low) if available and type(low) is int and 0 <= low <= scored else "pending"
+    )
+    variables["REPRODUCIBILITY_MEAN_SCORE"] = (
+        _display_score(summary.get("mean_composite_score")) if available and scored else "pending"
+    )
+    low_score_threshold = summary.get("low_score_threshold", _DEFAULT_LOW_SCORE_THRESHOLD)
 
     scores = ctx.load_json("reproducibility_scores.json")
+    variables["WORKFLOW_COVERAGE"] = _workflow_coverage(scores)
     table_rows = list(_TABLE_HEADER)
-    if scores:
+    if scores and _valid_score(low_score_threshold):
         low_scoring = [
             (paper_id, data)
             for paper_id, data in scores.items()
-            if isinstance(data, dict) and data.get("composite_score", 1.0) < low_score_threshold
+            if isinstance(data, dict) and _valid_score(data.get("composite_score"))
+            and data["composite_score"] < low_score_threshold
         ]
-        low_scoring.sort(key=lambda item: item[1].get("composite_score", 0.0))
+        low_scoring.sort(key=lambda item: item[1]["composite_score"])
         for paper_id, data in low_scoring[:_MAX_TABLE_ROWS]:
             table_rows.append(
-                f"| {str(paper_id)[:40]} | {data.get('composite_score', 0.0):.3f} "
-                f"| {data.get('content_score', 0.0):.3f} | {data.get('structural_score', 0.0):.3f} |"
+                f"| {str(paper_id)[:40]} | {_display_score(data.get('composite_score'))} "
+                f"| {_display_score(data.get('content_score'))} | {_display_score(data.get('structural_score'))} |"
             )
     else:
-        logger.info("reproducibility_scores.json not found; REPRODUCIBILITY_TABLE emits header only")
+        logger.info("Workflow score rows or threshold unavailable")
     variables["REPRODUCIBILITY_TABLE"] = "\n".join(table_rows)
     return variables

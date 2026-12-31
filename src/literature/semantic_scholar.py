@@ -5,7 +5,7 @@ fetch citation relationships via the Semantic Scholar API. All
 functions accept an injectable base_url for testing with pytest-httpserver.
 
 Includes pagination via offset, retry with exponential backoff and jitter
-on 429 rate-limit responses, and structured logging throughout.
+on transient responses, and structured logging throughout.
 
 API reference: https://api.semanticscholar.org/api-docs/graph
 """
@@ -13,13 +13,13 @@ API reference: https://api.semanticscholar.org/api-docs/graph
 from __future__ import annotations
 
 import logging
-import random
-import time
 from typing import Optional, Callable
 
 import requests
 
+from .http import request_with_retry
 from .models import Author, Citation, Paper
+from .search_result import SearchResult, page_total, response_json
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +29,6 @@ S2_API_URL = "https://api.semanticscholar.org/graph/v1"
 # Fields we request from the API
 PAPER_FIELDS = "title,abstract,authors,year,externalIds,citationCount,venue,references,isOpenAccess,openAccessPdf"
 CITATION_FIELDS = "title,authors,year,externalIds"
-
-# Retry settings
-MAX_RETRIES = 3
-RETRY_BASE_SECONDS = 10.0
 
 # Pagination
 S2_PAGE_SIZE = 100
@@ -76,7 +72,7 @@ def _parse_s2_paper(data: dict) -> Paper:
         full_text_source = "semantic_scholar"
 
     return Paper(
-        title=data.get("title", ""),
+        title=data.get("title") or "",
         abstract=data.get("abstract") or "",
         authors=authors,
         year=data.get("year"),
@@ -92,67 +88,17 @@ def _parse_s2_paper(data: dict) -> Paper:
     )
 
 
-def _request_with_retry(
-    http: requests.Session,
-    url: str,
-    params: dict,
-    max_retries: int = MAX_RETRIES,
-    delay_override: Optional[Callable[[float], None]] = None,
-) -> requests.Response:
-    """Make an HTTP GET request with retry on 429 rate-limit errors.
-
-    Uses exponential backoff with jitter to avoid thundering herd.
-
-    Args:
-        http: requests.Session for the request.
-        url: URL to request.
-        params: Query parameters.
-        max_retries: Maximum number of retry attempts.
-        delay_override: Optional sleep function (test injection).
-
-    Returns:
-        Successful response object.
-
-    Raises:
-        requests.HTTPError: If all retries are exhausted or a non-429 error occurs.
-    """
-    sleep_fn = delay_override or time.sleep
-    response = None
-    for attempt in range(max_retries + 1):
-        response = http.get(url, params=params, timeout=30)
-        if response.status_code == 429:
-            if attempt == max_retries:
-                break
-            wait = min(10.0, RETRY_BASE_SECONDS * (2**attempt) + random.uniform(0, 1))
-            logger.warning(
-                "S2 rate-limited (429), retry %d/%d after %.1fs",
-                attempt + 1,
-                max_retries,
-                wait,
-            )
-            sleep_fn(wait)
-            continue
-        response.raise_for_status()
-        return response
-
-    # All retries exhausted
-    logger.error("S2 rate-limit retries exhausted after %d attempts", max_retries)
-    if response is not None:
-        response.raise_for_status()
-    raise requests.HTTPError("S2 retries exhausted")  # pragma: no cover
-
-
 def search_semantic_scholar(
     query: str,
     max_results: int = 100,
     base_url: str = S2_API_URL,
     session: Optional[requests.Session] = None,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+) -> SearchResult:
     """Search Semantic Scholar for papers matching a query.
 
     Automatically paginates via offset when max_results exceeds the
-    per-page limit (100 per page). Retries on 429 rate-limit errors
+    per-page limit (100 per page). Retries transient GET failures
     with exponential backoff and jitter.
 
     Args:
@@ -162,16 +108,14 @@ def search_semantic_scholar(
         session: Optional requests.Session for connection reuse.
 
     Returns:
-        List of Paper objects from the search results.
-
-    Raises:
-        requests.HTTPError: If the API returns a non-2xx status after retries.
+        Collected papers with failure diagnostics if a page could not be read.
     """
     http = session or requests.Session()
-    all_papers: list[Paper] = []
+    all_papers = SearchResult()
 
     try:
         offset = 0
+        total = None
         page_num = 0
 
         while offset < max_results:
@@ -194,46 +138,50 @@ def search_semantic_scholar(
             )
 
             try:
-                response = _request_with_retry(
+                response = request_with_retry(
                     http,
+                    "GET",
                     f"{base_url}/paper/search",
-                    params,
+                    params=params,
                     delay_override=delay_override,
+                    stats=all_papers.http,
                 )
-                result = response.json()
-            except requests.HTTPError as e:
-                logger.warning("S2 search stopped early due to HTTP error (rate limit): %s", e)
+                result = response_json(response)
+                items, received = all_papers.response_page(result, "data", page_size)
+                current = result.get("offset", offset)
+                if type(current) is not int or current != offset:
+                    all_papers.truncate("invalid_offset")
+                    break
+                all_papers.collect(items, _parse_s2_paper)
+                # Offsets count actual rows, even when a provider sends a short page.
+                end = offset + received
+                total = page_total(result.get("total"), total)
+                next_offset = result.get("next")
+                if next_offset is not None and (
+                    type(next_offset) is not int or next_offset != end or next_offset <= offset
+                ):
+                    all_papers.truncate("invalid_offset")
+                    break
+                if received > page_size and (total is None or end <= total):
+                    all_papers.truncate("overfull_page")
+                    break
+                if total is not None and end >= total:
+                    if end > total:
+                        all_papers.truncate("inconsistent_total")
+                    elif next_offset is not None:
+                        all_papers.truncate("contradictory_continuation")
+                    break
+                if end >= max_results:
+                    break
+                if next_offset is None and received < page_size:
+                    if total is not None and end < total:
+                        all_papers.truncate("short_page")
+                    break
+                offset = end
+            except (requests.RequestException, ValueError, TypeError, AttributeError, LookupError) as exc:
+                all_papers.fail(exc)
+                logger.warning("S2 search stopped early: %s", all_papers.detail)
                 break
-
-            page_papers = [_parse_s2_paper(item) for item in result.get("data", [])]
-
-            if not page_papers:
-                logger.info(
-                    "S2 page %d: no more results (total fetched: %d)",
-                    page_num,
-                    len(all_papers),
-                )
-                break
-
-            all_papers.extend(page_papers)
-            logger.info(
-                "S2 page %d: fetched %d papers (total: %d)",
-                page_num,
-                len(page_papers),
-                len(all_papers),
-            )
-
-            # Check if S2 reports a total and we've reached it
-            total_available = result.get("total", max_results)
-            if offset + page_size >= total_available:
-                logger.info("S2: all available results fetched (%d total)", total_available)
-                break
-
-            if len(page_papers) < page_size:
-                logger.info("S2: received partial page, all results fetched")
-                break
-
-            offset += page_size
     finally:
         if session is None:
             http.close()
@@ -258,20 +206,20 @@ def get_paper_details(
         Paper object with full metadata.
 
     Raises:
-        requests.HTTPError: If the API returns a non-2xx status (e.g. 404).
+        requests.HTTPError: If the API returns a non-200 status (e.g. 404).
     """
     url = f"{base_url}/paper/{paper_id}"
     params = {"fields": PAPER_FIELDS}
 
     http = session or requests.Session()
     try:
-        response = _request_with_retry(http, url, params)
+        response = request_with_retry(http, "GET", url, params=params)
     finally:
         if session is None:
             http.close()
 
     logger.debug("Retrieved paper details for %s", paper_id)
-    return _parse_s2_paper(response.json())
+    return _parse_s2_paper(response_json(response))
 
 
 def get_citations(
@@ -292,7 +240,7 @@ def get_citations(
         List of Citation objects representing citing papers.
 
     Raises:
-        requests.HTTPError: If the API returns a non-2xx status.
+        requests.HTTPError: If the API returns a non-200 status.
     """
     url = f"{base_url}/paper/{paper_id}/citations"
     params = {
@@ -302,12 +250,12 @@ def get_citations(
 
     http = session or requests.Session()
     try:
-        response = _request_with_retry(http, url, params)
+        response = request_with_retry(http, "GET", url, params=params)
     finally:
         if session is None:
             http.close()
 
-    result = response.json()
+    result = response_json(response)
     citations: list[Citation] = []
     target_id = f"s2:{paper_id}"
 

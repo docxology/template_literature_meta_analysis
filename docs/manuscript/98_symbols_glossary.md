@@ -2,14 +2,16 @@
 
 | Term | Meaning |
 | --- | --- |
-| **Record / Paper** | A single bibliographic entry with metadata and identifiers. |
-| **Canonical identifier** | The highest-priority available ID (DOI $>$ PMID $>$ arXiv $>$ Semantic Scholar $>$ OpenAlex $>$ title digest) used for de-duplication and citation resolution. |
-| **Engine** | An independent literature source adapter ({{ENGINE_LIST}}) with a uniform search interface and graceful skip-on-failure. |
-| **Subfield** | One of the {{N_SUBFIELDS}} configurable keyword-defined buckets ({{SUBFIELD_LIST}}) into which records are classified. |
-| **Topic** | A latent theme from non-negative matrix factorization over the TF-IDF representation. |
-| **Embedding** | A deterministic offline vector (TF-IDF $\rightarrow$ truncated SVD) for a title, abstract, or full text. |
-| **Hypothesis** | One of the {{N_HYPOTHESES}} configured claims about the topic, optionally scored by the knowledge-graph stage. |
-| **Assertion** | A directional (supports / contradicts / neutral) statement extracted from a record against a hypothesis, with a confidence score. |
-| **Nanopublication** | An RDF-serialized assertion plus its provenance. |
-| **CAGR** | Compound annual growth rate of publication volume ({{CAGR_PCT}}\% for this corpus). |
-| **Living literature review** | A synthesis that can be re-executed as the field evolves, with every number regenerable. |
+| **Record** | A bibliographic entry. Several records can refer to the same work. |
+| **Canonical key** | The first available key in the order DOI, PMID, arXiv, Semantic Scholar, OpenAlex, title digest. |
+| **Engine** | A literature adapter. Configuration describes enabled adapters. A retrieval report can document attempts and returns. |
+| **Subfield** | One of {{N_SUBFIELDS}} keyword groups ({{SUBFIELD_LIST}}). Records without a match remain unclassified. |
+| **Text row** | One nonempty abstract field of an analyzed record, possibly containing a placeholder. |
+| **Topic** | A component of the NMF fit to the abstract TF-IDF matrix. |
+| **Embedding** | A vector from a separate TF-IDF fit and truncated SVD on the selected abstract fields. |
+| **Hypothesis** | One of {{N_HYPOTHESES}} configured claims awaiting evidence review. |
+| **Assertion** | A model-generated statement with a direction and confidence. Multiple statements can come from one paper. |
+| **Nanopublication** | A representation of an assertion and associated provenance. |
+| **CAGR** | Compound annual growth rate between endpoint counts ({{CAGR_PCT}}\% for this series). |
+
+: Terms used in this analysis. {#tbl:glossary}

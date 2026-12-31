@@ -32,16 +32,14 @@ Additional locations are config-declared publication evidence; the central index
 exemplar: multi-engine retrieval with graceful degradation, record de-duplication,
 full-text resolution, descriptive statistics, language/entity analysis, document
 embeddings, citation and temporal bibliometrics, an optional knowledge-graph layer,
-and an auto-injected manuscript. Default allowlisted analysis consumes the
-synthetic fixture offline after dependency preparation (bundled term:
-**modafinil**); explicit retrieval/enrichment commands have their own network
-and provider prerequisites.
+and a manuscript based on retained inputs. The bundled synthetic demonstration
+generates its own records and charts in a fresh directory. Live retrieval and
+enrichment have separate network and provider prerequisites.
 
 ## Copy This When
 
-Use it whenever the research object is *a body of literature about a topic*: point
-one config key at a search term and get a reproducible, evidence-traceable
-meta-analysis whose every manuscript number is computed from committed artifacts.
+Use this template to study a body of literature. A new topic needs its own
+corpus, evidence review and revisions to the manuscript's claims.
 
 ## Clean Copy Command
 
@@ -66,24 +64,21 @@ rsync -a \
 ## Required Post-Fork Edits
 
 - Set the topic in `docs/manuscript/config.yaml` → `project_config.search.term` and the
-  `query` / `arxiv_queries` / `relevance_keywords` / `subfield_keywords` /
+  `query` / `arxiv_queries` / `relevance_keywords` / `subfield_keywords` / `subfield_priorities` /
   `hypothesis_definitions` blocks for the new domain.
 - Update `CITATION.cff`, `.zenodo.json`, `codemeta.json`, and `pyproject.toml`
   (title, keywords, repository).
-- For a new fork's offline seed corpus, first prepare its actual SDK/dev
-  environment below, then run from that project root:
-  `.venv/bin/python scripts/generate_fixture_corpus.py --term <your_term>`.
-  Do not overwrite an actual live corpus to satisfy an onboarding step.
+- With the declared environment prepared, use the [synthetic example](docs/quickstart.md#execute-the-offline-demonstration).
+  Changing the generator's identifier stem does not rewrite its example text.
+- Review the [retained input requirements](docs/rendering_pipeline.md#rebuild-the-retained-report)
+  before attempting to reproduce a paper. A fork needs its own reviewed inputs and wording.
 - Script `01_literature_search.py` is an explicit network retrieval command,
   not the offline starter. Configure engine toggles and each provider's
   eligibility, credentials or contact identity before invoking it; enabled
   keyless engines can still make network requests. Engine-specific failures and
   skipped states are recorded in `output/data/retrieval_report.json`.
-- Default allowlisted analysis consumes fixture/current corpus data without
-  launching script `01`. Resuming a populated `output/data/corpus.jsonl` can
-  skip new network searches; retain actual retrieval provenance before
-  claiming freshness or empirical findings. See the
-  [existing stage commands](scripts/README.md#stage-commands).
+- The script allowlist excludes live retrieval. Resuming a populated corpus can skip
+  new requests. Inspect the retrieval report before drawing any conclusion about freshness.
 
 ## Validation Commands
 
@@ -91,7 +86,7 @@ From the template repository root after copying into `projects/working/`:
 
 ```bash
 uv run python scripts/pipeline/stage_01_test.py --project working/my_meta_analysis --project-only
-uv run python projects/working/my_meta_analysis/scripts/generate_fixture_corpus.py
+projects/working/my_meta_analysis/.venv/bin/python -IB projects/working/my_meta_analysis/scripts/generate_fixture_corpus.py --demo
 ```
 
 For the public exemplar:
@@ -100,18 +95,25 @@ For the public exemplar:
 uv run python scripts/pipeline/stage_01_test.py --project templates/template_literature_meta_analysis --project-only
 ```
 
-For an independent source checkout, create its own environment from its root
-(using a supported Python 3.14/3.15 interpreter), install the explicitly built
-platform candidate wheel, and install this project's declared runtime/dev
-requirements. Replace the wheel path with the actual reviewed artifact:
+For an independent source checkout, run these commands from its root with
+Python 3.14 or 3.15. The platform is unpublished. The wheel build uses Git
+and the exact public platform revision in
+[`requirements-platform.txt`](requirements-platform.txt). Dependency preparation
+requires network access or a populated local package source.
 
 ```bash
 python3.14 -m venv .venv
 . .venv/bin/activate
-python -m pip install /absolute/path/to/research_project_template-5.3.0-py3-none-any.whl
-python -m pip install '.[dev]'
+wheel_dir="$(mktemp -d)"
+python -m pip wheel --no-deps -r requirements-platform.txt --wheel-dir "$wheel_dir"
+python -m pip install "$wheel_dir/research_project_template-5.3.0-py3-none-any.whl" '.[dev]'
+python -m pip check
 python -IB -m pytest tests/ --cov=src --cov-fail-under=90
 ```
+
+If you already have a reviewed platform wheel, skip the wheel build and set
+`wheel_dir` to the directory containing that file. See the
+[local verification guide](docs/verification.md) for the remaining checks.
 
 Pip uses the declared package dependency rather than the checkout-only
 `tool.uv.sources` resolver. No monorepo `scripts/pipeline/` path is required. Isolated Python prevents the
@@ -125,11 +127,16 @@ corpus analysis and the default tests use deterministic fixtures or local server
 
 ## Determinism & Offline Default
 
-The committed `data/fixtures/<term>_corpus.jsonl` is **synthetic** (reserved
-`10.5555/` test DOIs, generated authors). After dependency preparation, the
-default analysis allowlist consumes fixture/current corpus data without
-launching live script `01`; it does not promise that every script is network
-free or that every failure becomes `skipped`.
+From the prepared standalone project root, run
+
+```bash
+.venv/bin/python -IB scripts/generate_fixture_corpus.py --demo
+```
+
+The bundled generator uses test identifiers and generated authors. The demo
+reports its own output root, labels the figures as synthetic and stops before
+the retained manuscript. It uses no provider or model. See the
+[separate procedures](docs/rendering_pipeline.md) for inputs and checks.
 
 Live retrieval is separately authorized and provider-prepared, including any
 enabled keyless engines. A populated resumed corpus can avoid new requests, so

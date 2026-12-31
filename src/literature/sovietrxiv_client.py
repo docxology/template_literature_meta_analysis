@@ -44,14 +44,14 @@ OpenAPI spec: https://sovietrxiv.org/api/openapi.json
 from __future__ import annotations
 
 import logging
-import random
-import time
 from datetime import date
 from typing import Callable, Optional
 
 import requests
 
+from .http import request_with_retry
 from .models import Author, Paper
+from .search_result import SearchResult, page_total, response_json
 
 logger = logging.getLogger(__name__)
 
@@ -64,10 +64,6 @@ CHINARXIV_API_URL = "https://chinaxiv.org"
 
 # Pagination settings. The API permits 1–100 results per page (default 20).
 SOVIETRXIV_PAGE_SIZE = 100
-
-# Retry settings (mirrors crossref_client / openalex_client).
-MAX_RETRIES = 1
-RETRY_BASE_SECONDS = 10.0
 
 
 def _extract_year(date_str: Optional[str]) -> Optional[int]:
@@ -169,57 +165,6 @@ def _parse_sovietrxiv_paper(item: dict) -> Paper:
     )
 
 
-def _request_with_retry(
-    http: requests.Session,
-    url: str,
-    params: dict,
-    headers: dict,
-    max_retries: int = MAX_RETRIES,
-    delay_override: Optional[Callable[[float], None]] = None,
-) -> requests.Response:
-    """Make an HTTP GET request with bounded retry on transient HTTP errors.
-
-    Uses exponential backoff with jitter, matching the sibling clients.
-
-    Args:
-        http: requests.Session for the request.
-        url: URL to request.
-        params: Query parameters.
-        headers: Request headers (e.g., X-API-Email for polite pool).
-        max_retries: Maximum number of retry attempts.
-        delay_override: Optional sleep function (test injection).
-
-    Returns:
-        Successful response object.
-
-    Raises:
-        requests.HTTPError: If a non-2xx status survives all retries.
-    """
-    sleep_fn = delay_override or time.sleep
-    response = None
-    for attempt in range(max_retries + 1):
-        response = http.get(url, params=params, headers=headers, timeout=30)
-        if response.status_code in (429, 500, 502, 503, 504):
-            wait = min(10.0, RETRY_BASE_SECONDS * (2**attempt) + random.uniform(0, 1))
-            logger.warning(
-                "SovietRxiv HTTP %d (attempt %d/%d) — retrying in %.1fs",
-                response.status_code,
-                attempt + 1,
-                max_retries,
-                wait,
-            )
-            sleep_fn(wait)
-            continue
-        response.raise_for_status()
-        return response
-
-    # All retries exhausted: surface the last bad status as an error.
-    logger.error("SovietRxiv retries exhausted after %d attempts", max_retries)
-    if response is not None:
-        response.raise_for_status()
-    raise requests.HTTPError("SovietRxiv retries exhausted")  # pragma: no cover
-
-
 def search_sovietrxiv(
     query: str,
     *,
@@ -230,7 +175,7 @@ def search_sovietrxiv(
     page_size: int = SOVIETRXIV_PAGE_SIZE,
     session: Optional[requests.Session] = None,
     delay_override: Optional[Callable[[float], None]] = None,
-) -> list[Paper]:
+) -> SearchResult:
     """Search SovietRxiv / RussiaRxiv for papers matching a free-text query.
 
     Pages through results with cursor-based pagination (the API's preferred
@@ -258,7 +203,7 @@ def search_sovietrxiv(
         List of Paper objects (possibly empty).
     """
     http = session or requests.Session()
-    all_papers: list[Paper] = []
+    all_papers = SearchResult()
     papers_url = f"{base_url}/api/v1/papers"
     window = max(1, min(page_size, SOVIETRXIV_PAGE_SIZE))
 
@@ -268,10 +213,13 @@ def search_sovietrxiv(
 
     try:
         cursor: Optional[str] = None
+        seen_cursors: set[str] = set()
+        total = None
         page_num = 0
 
-        while len(all_papers) < max_results:
-            page_limit = min(window, max_results - len(all_papers))
+        scanned = 0
+        while scanned < max_results:
+            page_limit = min(window, max_results - scanned)
             page_num += 1
 
             params: dict = {
@@ -292,54 +240,40 @@ def search_sovietrxiv(
             )
 
             try:
-                response = _request_with_retry(
+                response = request_with_retry(
                     http,
+                    "GET",
                     papers_url,
-                    params,
-                    headers,
+                    params=params,
+                    headers=headers,
                     delay_override=delay_override,
+                    stats=all_papers.http,
                 )
-                payload = response.json()
-                # Parse inside the try so the "never raises" contract also covers
-                # any payload-shape surprise during extraction — not just the
-                # network/JSON-decode boundary.
-                if not isinstance(payload, dict):
-                    break
-                page_data = payload.get("data", [])
-                if not isinstance(page_data, list):
-                    break
-                page_papers = [_parse_sovietrxiv_paper(item) for item in page_data if isinstance(item, dict)]
-            except (requests.RequestException, ValueError) as e:
-                # RequestException covers transport + retried HTTP errors;
-                # ValueError covers a malformed JSON body (requests'
-                # JSONDecodeError subclasses both). Either way: stop and return
-                # what we have rather than raising to the caller.
-                logger.warning("SovietRxiv search stopped early: %s", e)
-                break
+                payload = response_json(response)
+                items, received = all_papers.response_page(payload, "data", page_limit)
+                all_papers.collect(items, _parse_sovietrxiv_paper)
+                scanned += received
 
-            if not page_papers:
-                logger.info(
-                    "SovietRxiv page %d: no more results (total fetched: %d)",
-                    page_num,
-                    len(all_papers),
+                # A short page may still carry an explicit continuation.
+                total = page_total(payload.get("total"), total)
+                if total is not None and scanned > total:
+                    all_papers.truncate("inconsistent_total")
+                    break
+                if received > page_limit:
+                    all_papers.truncate("overfull_page")
+                    break
+                if scanned >= max_results:
+                    break
+                next_cursor = all_papers.next_cursor(
+                    payload.get("next_cursor"), seen_cursors, received=received, total=total, scanned=scanned
                 )
+                if next_cursor is None:
+                    break
+                cursor = next_cursor
+            except (requests.RequestException, ValueError, TypeError, AttributeError, LookupError) as exc:
+                all_papers.fail(exc)
+                logger.warning("SovietRxiv search stopped early: %s", all_papers.detail)
                 break
-
-            all_papers.extend(page_papers)
-            logger.info(
-                "SovietRxiv page %d: fetched %d papers (total: %d)",
-                page_num,
-                len(page_papers),
-                len(all_papers),
-            )
-
-            # Cursor-based pagination: stop if no next_cursor is returned.
-            next_cursor = payload.get("next_cursor")
-            if not next_cursor or not isinstance(next_cursor, str):
-                logger.info("SovietRxiv: no next_cursor, all results fetched")
-                break
-
-            cursor = next_cursor
     finally:
         if session is None:
             http.close()
@@ -349,4 +283,4 @@ def search_sovietrxiv(
         len(all_papers),
         query[:80],
     )
-    return all_papers[:max_results]
+    return all_papers

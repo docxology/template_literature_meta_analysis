@@ -10,12 +10,7 @@ This directory tests the quantitative, text, and temporal analytic functions exe
 
 ## Running the Tests
 
-```bash
-# Run all analysis tests
-uv run pytest tests/analysis/ -v
-
-# Check specific classifier edges
-uv run pytest tests/analysis/test_subfield_classifier.py -v
-```
-
-See **[AGENTS.md](AGENTS.md)** for detailed module logic verification protocols.
+Follow the [standalone setup](../../STANDALONE.md#validation-commands).
+Run the [focused tests](../../docs/testing/analysis.md) from the checkout root
+and the [full local checks](../../docs/verification.md) for coverage.
+See [AGENTS.md](AGENTS.md) for the module’s testing requirements.

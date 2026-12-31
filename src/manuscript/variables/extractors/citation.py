@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+from template_literature_meta_analysis.graph_report import RANKINGS, coefficient, finite, ranking
 from template_literature_meta_analysis.manuscript.variables._logging import logger
 from template_literature_meta_analysis.manuscript.variables.context import ExtractContext
 from template_literature_meta_analysis.manuscript.variables.formatters import latex_number
-from template_literature_meta_analysis.manuscript.variables.io import count_total_references
 
 
 def _empty_advanced() -> dict[str, str]:
     return {
-        "DEGREE_ASSORTATIVITY": "0.0000",
-        "AVG_CLUSTERING": "0.0000",
-        "TOP_BETWEENNESS_TABLE": "| Rank | DOI | Betweenness |\n| --- | --- | --- |",
+        "REFERENCE_COVERAGE": "Reference coverage is unavailable.",
+        "IN_DEGREE_SUMMARY": "The in-degree breakdown is unavailable.",
+        "SINGLETON_COMMUNITIES": "pending",
+        "DEGREE_ASSORTATIVITY": "N/A",
+        "AVG_CLUSTERING": "N/A",
+        "TOP_PAGERANK_DOI": "N/A",
+        **{f"TOP_{name.upper()}_TABLE": "N/A" for name in RANKINGS},
     }
+
+
+def _count(record: dict, field: str) -> str:
+    value = record.get(field)
+    return str(value) if type(value) is int and value >= 0 else "pending"
 
 
 def extract_citation(ctx: ExtractContext) -> dict[str, str]:
@@ -23,66 +32,77 @@ def extract_citation(ctx: ExtractContext) -> dict[str, str]:
         logger.warning("citation_network.json not found; citation variables empty")
         return _empty_advanced()
 
-    variables: dict[str, str] = {}
-    edges = citation.get("num_edges", 0)
-    nodes = citation.get("num_nodes", ctx.corpus_size)
+    variables = _empty_advanced()
+    edges = citation.get("num_edges")
+    nodes = citation.get("num_nodes")
+    if type(nodes) is not int or type(edges) is not int or min(nodes, edges) < 0:
+        logger.warning("Graph counts are missing or invalid")
+        return _empty_advanced()
     variables["CITATION_EDGES"] = latex_number(edges)
     variables["CITATION_EDGES_RAW"] = str(edges)
     variables["CITATION_NODES"] = str(nodes)
-    variables["CITATION_COMPONENTS"] = str(citation.get("connected_components", 0))
-    density = citation.get("density", 0)
-    density_pct = density * 100 if density < 1 else density
-    variables["CITATION_DENSITY_PCT"] = f"{density_pct:.2f}"
-    variables["MEAN_IN_DEGREE"] = f"{citation.get('avg_in_degree', 0):.1f}"
-    total_refs = citation.get("total_references", 0)
-    if total_refs > 0:
-        variables["CITATION_TOTAL_REFS"] = latex_number(total_refs)
-        variables["CITATION_TOTAL_REFS_RAW"] = str(total_refs)
-        variables["CITATION_RESOLUTION_PCT"] = f"{(edges / total_refs) * 100:.1f}"
-    else:
-        ref_count = count_total_references(ctx.data_dir / "corpus.jsonl")
-        if ref_count == 0:
-            ref_count = count_total_references(ctx.output_dir / "corpus.jsonl")
-        if ref_count > 0:
-            variables["CITATION_TOTAL_REFS"] = latex_number(ref_count)
-            variables["CITATION_TOTAL_REFS_RAW"] = str(ref_count)
-            variables["CITATION_RESOLUTION_PCT"] = f"{(edges / ref_count) * 100:.1f}"
-        else:
-            variables["CITATION_TOTAL_REFS"] = "0"
-            variables["CITATION_TOTAL_REFS_RAW"] = "0"
-            variables["CITATION_RESOLUTION_PCT"] = "0.0"
-    variables["CITATION_COMMUNITIES"] = str(citation.get("num_communities", ""))
-    variables["CITATION_MAX_IN_DEGREE"] = str(citation.get("max_in_degree", 0))
-    variables["CITATION_MAX_OUT_DEGREE"] = str(citation.get("max_out_degree", 0))
-    avg_out = citation.get("avg_out_degree", citation.get("avg_in_degree", 0))
-    variables["CITATION_AVG_OUT_DEGREE"] = f"{avg_out:.1f}"
-    for key, table_key, header in (
-        ("top_pagerank", "TOP_PAGERANK_TABLE", "| Rank | DOI | PageRank |"),
-        ("top_authorities", "TOP_AUTHORITIES_TABLE", "| Rank | DOI | Authority |"),
-        ("top_hubs", "TOP_HUBS_TABLE", "| Rank | DOI | Hub |"),
-    ):
-        top = citation.get(key, {})
-        if isinstance(top, dict) and top:
+    variables["CITATION_COMPONENTS"] = _count(citation, "connected_components")
+    density = citation.get("density")
+    variables["CITATION_DENSITY_PCT"] = f"{density * 100:.2f}" if finite(density) and 0 <= density <= 1 else "N/A"
+    variables["MEAN_IN_DEGREE"] = f"{edges / nodes:.1f}" if nodes else "N/A"
+    # A graph with zero recorded references must not inherit the retrieved corpus denominator.
+    total_refs = citation.get("total_references")
+    known_total = type(total_refs) is int and total_refs >= 0
+    variables["CITATION_TOTAL_REFS"] = latex_number(total_refs) if known_total else "pending"
+    variables["CITATION_TOTAL_REFS_RAW"] = str(total_refs) if known_total else "pending"
+    variables["CITATION_RESOLUTION_PCT"] = "N/A"
+    variables["CITATION_COMMUNITIES"] = _count(citation, "num_communities")
+    variables["CITATION_MAX_IN_DEGREE"] = _count(citation, "max_in_degree")
+    variables["CITATION_MAX_OUT_DEGREE"] = _count(citation, "max_out_degree")
+    avg_out = citation.get("avg_out_degree")
+    variables["CITATION_AVG_OUT_DEGREE"] = f"{avg_out:.1f}" if finite(avg_out) and avg_out >= 0 else "N/A"
+    for name, label in RANKINGS.items():
+        top = ranking(citation, name)
+        if top:
             items = sorted(top.items(), key=lambda x: -x[1])[:5]
-            rows = [header, "| --- | --- | --- |"]
-            for i, (doi, score) in enumerate(items, 1):
-                rows.append(f"| {i} | {doi.replace('doi:', '')} | {score:.6f} |")
-            variables[table_key] = "\n".join(rows)
-            if key == "top_pagerank":
-                variables["TOP_PAGERANK_DOI"] = items[0][0].replace("doi:", "")
-        else:
-            variables[table_key] = f"{header}\n| --- | --- | --- |"
-            if key == "top_pagerank":
-                variables["TOP_PAGERANK_DOI"] = ""
-    variables.update(_empty_advanced())
-    assortativity = citation.get("degree_assortativity", 0)
-    variables["DEGREE_ASSORTATIVITY"] = "N/A" if assortativity is None else f"{assortativity:.4f}"
-    variables["AVG_CLUSTERING"] = f"{citation.get('avg_clustering', 0):.4f}"
-    top_betw = citation.get("top_betweenness", {})
-    if isinstance(top_betw, dict) and top_betw:
-        betw_items = sorted(top_betw.items(), key=lambda x: -x[1])[:5]
-        betw_rows = ["| Rank | DOI | Betweenness |", "| --- | --- | --- |"]
-        for i, (doi, score) in enumerate(betw_items, 1):
-            betw_rows.append(f"| {i} | {doi.replace('doi:', '')[:40]} | {score:.6f} |")
-        variables["TOP_BETWEENNESS_TABLE"] = "\n".join(betw_rows)
+            rows = [f"| Rank | Record ID | {label} |", "| --- | --- | --- |"]
+            for i, (identifier, score) in enumerate(items, 1):
+                rows.append(f"| {i} | {identifier.removeprefix('doi:')} | {score:.6f} |")
+            variables[f"TOP_{name.upper()}_TABLE"] = "\n".join(rows)
+            if name == "pagerank":
+                variables["TOP_PAGERANK_DOI"] = items[0][0].removeprefix("doi:")
+    variables["SINGLETON_COMMUNITIES"] = _count(citation, "singleton_communities")
+    zeros = citation.get("zero_in_degree_nodes")
+    median = citation.get("median_in_degree")
+    if (
+        nodes > 0
+        and type(zeros) is int
+        and 0 <= zeros <= nodes
+        and nodes - zeros <= edges
+        and type(median) in (int, float)
+        and 0 <= median < nodes
+    ):
+        positive = nodes - zeros
+        variables["IN_DEGREE_SUMMARY"] = (
+            f"Of {nodes} nodes, {zeros} {'has' if zeros == 1 else 'have'} no incoming links "
+            f"and {positive} {'has' if positive == 1 else 'have'} at least one. "
+            f"Over all nodes the mean in-degree is {edges / nodes:.2f} and the median is {median:g}."
+        )
+    with_refs = citation.get("records_with_references")
+    matches = citation.get("matched_references")
+    if (
+        known_total
+        and type(with_refs) is int
+        and 0 < with_refs <= min(nodes, total_refs)
+        and type(matches) is int
+        and 0 <= edges <= matches <= total_refs
+    ):
+        # Multiple reference entries can resolve to a single directed link.
+        variables["CITATION_RESOLUTION_PCT"] = f"{matches / total_refs * 100:.1f}"
+        variables["REFERENCE_COVERAGE"] = (
+            f"{with_refs} of {nodes} analyzed records have nonempty reference lists. "
+            f"Of {total_refs} recorded entries, {matches} matched another analyzed record "
+            f"(a match rate of {variables['CITATION_RESOLUTION_PCT']}\\%)."
+        )
+    elif all(type(value) is int and value == 0 for value in (with_refs, total_refs, matches, edges)):
+        variables["REFERENCE_COVERAGE"] = "No references were recorded. The match rate is undefined."
+    for name in ("degree_assortativity", "avg_clustering"):
+        value = coefficient(citation, name)
+        if value is not None:
+            variables[name.upper()] = f"{value:.4f}"
     return variables

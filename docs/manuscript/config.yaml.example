@@ -81,24 +81,14 @@ testing:
   max_infra_test_failures: 0
   max_project_test_failures: 0
 
-# Stage-02 analysis allowlist (deterministic, offline, network/LLM-free).
-# Without this allowlist the orchestrator globs every scripts/*.py, which would
-# include the live-network search (01) and the default LLM knowledge-graph
-# extraction (03) — neither is reproducible in CI. The scripts below run from
-# the committed fixture corpus with no network or API keys, matching the
-# `offline_fixture` reference condition in experiment_plan.yaml. Run the
-# network/LLM stages explicitly: scripts/01_literature_search.py,
-# scripts/03_build_knowledge_graph.py --max-papers 0, and the opt-in full-text
-# chain `11_fulltext_download.py` then `10_reproducibility_assessment.py` (see
-# scripts/README.md). The latter two must remain outside this default allowlist.
+# Retained analysis only, in a private project with fresh output and reviewed inputs.
+# The assessment and historical summaries are read-only inputs. Run any other
+# stages separately. See docs/rendering_pipeline.md for manual review and dry run.
+# For synthetic charts use scripts/generate_fixture_corpus.py --demo instead.
 analysis:
   scripts:
     - 02_meta_analysis_pipeline.py
     - 04_generate_figures.py
-    - 06_fulltext_assessment.py
-    - 07_literature_evaluation.py
-    - 08_deep_research_dispatch.py
-    - 09_export_bibliography.py
     - 05_inject_variables.py
 
 # Project-specific configuration namespace.
@@ -114,9 +104,8 @@ project_config:
     max_results: 1000
     resume: true
     clear_corpus: false
-    # Per-engine enable toggles. Engines with no API key / no network simply report
-    # `skipped` and the pipeline still completes from the remaining engines + the
-    # committed fixture corpus (multiple dispatch with graceful degradation).
+    # Disabled engines are skipped. A request failure reports error or partial.
+    # Keyless engines can make network requests whenever enabled.
     engines:
       arxiv: true
       openalex: true
@@ -219,7 +208,7 @@ project_config:
     low_score_threshold: 0.4
     fuzzy_quote_threshold: 0.85
 
-  # Stable IDs bind retained evidence; display keys and names may change independently.
+  # Stable IDs identify configured questions. They do not validate historical assertions.
   # Replace hypotheses and IDs together when re-targeting the study.
   hypothesis_definitions:
     H1:
@@ -341,8 +330,16 @@ project_config:
         - manuscript/00_abstract.md
       description: "Compute dynamic variables from pipeline outputs and inject them into manuscript Markdown templates"
 
-  # Subfield taxonomy: keyword sets that classify each record into one bucket.
-  # These are domain-specific (modafinil); swap them when re-targeting.
+  # Example precedence follows the order below. Adjust for each review.
+  # Lower ranks win overlaps. Equal ranks use match count, then label.
+  # Records with no keyword match remain unclassified.
+  subfield_priorities:
+    clinical_sleep: 1
+    cognition: 2
+    pharmacology: 3
+    psychiatry: 4
+    safety: 5
+    neuroscience: 6
   subfield_keywords:
     clinical_sleep:
       - "narcolepsy"
@@ -389,3 +386,8 @@ project_config:
       - "fmri"
       - "eeg"
       - "histamine"
+
+files:
+  - "standard/standard_overview.md"
+  - "06_appendix_tooling.md"
+  - "99_references.md"

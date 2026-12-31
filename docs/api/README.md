@@ -6,6 +6,6 @@ This directory is the API reference surface for `Template Literature Meta-Analys
 
 - Package and version: see `pyproject.toml` / `package.json` and the source under `src/` or the repository root.
 - Primary commands and modules: see [README.md](../README.md), [architecture documentation](../README.md) and the repository source.
-- Automation and validation: `python -m pytest -q`.
+- [Prepare the standalone environment](../../STANDALONE.md#validation-commands) and run the [local verification commands](../verification.md).
 
 See [index.md](index.md) for the curated API index.

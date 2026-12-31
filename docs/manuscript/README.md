@@ -9,43 +9,36 @@ License: CC-BY-4.0
 
 ## Section Map
 
-| File | Section | Key Variables Injected | Generating Script |
-| --- | --- | --- | --- |
-| `00_abstract.md` | Abstract | `{{CORPUS_SIZE}}`, `{{YEAR_START}}`, `{{YEAR_END}}`, `{{CAGR_PCT}}`, `{{CITATION_EDGES}}`, `{{CITATION_RESOLUTION_PCT}}` | Stage 5 |
-| `01_introduction.md` | Introduction | — | — |
-| `02_methods_overview.md` | Methods overview | `{{CORPUS_SIZE}}` | Stage 5 |
-| `02a_methods_retrieval.md` | Stage 1: retrieval | `{{CORPUS_SIZE}}`, `{{YEAR_START}}`, `{{YEAR_END}}` | Stage 1 + 5 |
-| `02b_methods_extraction.md` | Stage 2: LLM extraction | `{{TOTAL_ASSERTIONS}}` | Stage 3 + 5 |
-| `02c_methods_bibliometrics.md` | Stage 2: bibliometrics | `{{NUM_TOPICS}}`, `{{NUM_VOCAB_FEATURES}}` | Stage 2 + 5 |
-| `02d_methods_knowledge_graph.md` | Stage 3: knowledge graph | `{{TOTAL_ASSERTIONS}}`, `{{CITATION_RESOLUTION_PCT}}` | Stage 3 + 5 |
-| `02e_methods_viz_injection.md` | Stages 4–5 | `{{NUM_FIGURES}}` | Stage 4 + 5 |
-| `03_results_hypothesis.md` | Hypothesis results | `{{H1_SCORE}}`…`{{H6_SCORE}}`, support/neutral/contradict counts | Stage 3 + 5 |
-| `03a_results_field_overview.md` | Field overview | `{{SUBFIELD_TABLE}}`, `{{TOP_SUBFIELD}}`, `{{TOP_SUBFIELD_PCT}}`, `{{CAGR_PCT}}`, `{{PEAK_YEAR}}` | Stage 2 + 5 |
-| `03b_results_subfields.md` | Subfield analysis | Per-bucket characterization (config-driven taxonomy) | Stage 2 + 5 |
-| `03c_results_text_analytics.md` | Text analytics | `{{NUM_TOPICS}}`, `{{NUM_VOCAB_FEATURES}}` | Stage 2 + 5 |
-| `03d_results_citation_network.md` | Citation network | `{{CITATION_NODES}}`, `{{CITATION_EDGES}}`, `{{CITATION_DENSITY_PCT}}` | Stage 2 + 5 |
-| `03e_results_reproducibility.md` | Reproducibility assessment | `{{REPRODUCIBILITY_MEAN_SCORE}}`, `{{REPRODUCIBILITY_N_PAPERS_SCORED}}`, `{{REPRODUCIBILITY_LOW_SCORE_COUNT}}` | Stage 5 |
-| `04_discussion.md` | Discussion | — | — |
-| `05_conclusion.md` | Conclusion | `{{CORPUS_SIZE}}`, `{{TOTAL_ASSERTIONS}}` | Stage 5 |
-| `06_appendix_tooling.md` | Tooling appendix | — | — |
-| `07_appendix_technical.md` | Technical appendix | — | — |
-| `08_appendix_accessibility.md` | Accessibility appendix | — | — |
-| `98_symbols_glossary.md` | Notation + glossary | — | — |
-| `99_references.md` | Bibliography | — | — |
+Stage 05 injects the numbered chapters in lexical order. These chapters
+describe an offline analysis of retained records. The synthetic fixture
+demonstrates the software and cannot reproduce this analysis.
+
+| Chapters | Reporting inputs |
+| --- | --- |
+| `00`–`02a` | `RETRIEVAL_SUMMARY` describes recorded attempts. `N_ENGINES` is a configuration count. |
+| `02b`–`02c` | `ABSTRACT_COUNT` describes the retained corpus. `ANALYZED_ABSTRACT_COUNT` refers to selected text rows. |
+| `02d`–`03` | `TOTAL_ASSERTIONS` is a historical row count. `HYPOTHESIS_TABLE` shows status by declared ID. A matching ID cannot verify a score. |
+| `03a`–`03b` | `SUBFIELD_TABLE` includes unmatched records. `OTHER_SLICE_DETAIL` names the groups combined in the donut. |
+| `03c` | Topics, PCA and group means use abstract TF-IDF rows. Directed neighbors use separate SVD embeddings. |
+| `03d` | `REFERENCE_COVERAGE` counts entries. `IN_DEGREE_SUMMARY` describes the full directed graph. |
+| `03e` | `WORKFLOW_COVERAGE` reports missing and zero quote checks separately. |
+| `04`–`99` | Discussion, conclusion, appendices, glossary and references. |
+
+All 17 report figures are referenced once. Image paths are relative to
+the hydrated chapters under `output/manuscript/`. Keep the sibling
+`output/figures/` directory with them and verify asset resolution in
+each delivery format. See the [chart inventory](../../src/visualization/README.md).
 
 ---
 
 ## Running Stage 5 (Variable Injection)
 
-```bash
-# From project root
-PYTHONPATH=/path/to/template python scripts/05_inject_variables.py
-
-# Dry run — shows which variables would be injected without writing files
-PYTHONPATH=/path/to/template python scripts/05_inject_variables.py --dry-run
-```
-
-Output goes to `output/manuscript/`. Source files in `manuscript/` are never overwritten.
+Follow the [retained report procedure](../rendering_pipeline.md#rebuild-the-retained-report)
+in a fresh project with the reviewed files listed in [retained_inputs.json](retained_inputs.json).
+The `RETAINED_PROVENANCE` token requires these digests and matching analysis and search
+metadata. Stage 05 verifies chart digests and registry membership before writing.
+Keep the full variable map private. The [synthetic demonstration](../quickstart.md#execute-the-offline-demonstration)
+uses its own output directory and ends at figure generation.
 
 ---
 
@@ -68,7 +61,7 @@ Key sections:
 - `paper` — title, version
 - `authors` — name, ORCID, affiliation
 - `publication` — DOI, journal, year, license
-- `hypothesis_definitions` — H1–H6 definitions (controls LLM extraction)
+- `hypothesis_definitions` — questions with declared IDs and scopes. Reassess provenance when definitions change.
 - `subfield_keywords` — per-bucket keyword lists (controls domain classification)
 - `project_config.search` — arXiv queries, max results, resume behavior
 - `project_config.knowledge_graph` — checkpointing, LLM model, temperature

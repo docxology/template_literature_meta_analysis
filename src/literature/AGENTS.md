@@ -75,26 +75,30 @@ to all downstream pipeline stages.
 
 ## Known Limitations
 
-- **Semantic Scholar retry count**: ``MAX_RETRIES=3`` with 10s exponential
-  backoff handles burst rate-limit windows. Previously ``MAX_RETRIES=1``
-  (conservative); increased to 3 based on observed burst-window durations.
+- **Search retry budget** applies to each GET, including each page or PubMed
+  batch. Require HTTP 200, reject redirects and check status and headers
+  before reading bodies. The helper permits three GET attempts and stops when
+  the provider asks for more than 30 seconds. Keep the report and run manifest
+  aligned with the effective policy. Limit injected runs to supplied URLs,
+  pair PubMed endpoints and simulate waits only for loopback fixtures.
+- Validate persisted paper fields as strict UTF-8 before merging or matching.
+  Keep valid neighbors and mark rejected records in both retrieval receipts.
 - **Inverted index gaps**: OpenAlex abstract reconstruction assumes dense position indices.
   Sparse indices (0, 5, 10...) produce gaps in the abstract string; no validation exists.
-- **Title hash collisions**: Fallback ID `sha256(title.lower().strip())` is truncated to
+- **Title hash collisions**: Fallback ID `sha1(title.lower().strip().encode("utf-8")).hexdigest()` is truncated to
   16 chars. Collision probability is negligible for typical corpus sizes (< 10,000 papers)
   but should not be relied upon for exact identity.
 - **SovietRxiv/ChinaRxiv no DOIs**: The unified API does not expose DOIs in the
-  `PaperSummary` schema. Records deduplicate via the `title:` fallback hash, so the same
-  paper from both SovietRxiv and ChinaRxiv (or from Crossref/PubMed with a matching title)
-  will collapse correctly, but DOI-based dedup is not possible for these engines.
+  `PaperSummary` schema. Records can share a `title:` key. A DOI-bearing version
+  has a different key and needs the separate metadata comparison.
 - **SovietRxiv/ChinaRxiv citation counts**: The API does not provide citation counts.
   All records from these engines default to `citation_count=0`, so they do not contribute
   to citation-weighted hypothesis scoring.
 - **bioRxiv/medRxiv is not full-text search**: the public API exposes no query parameter —
-  `search_biorxiv` walks the date window page by page and keeps only items whose title +
-  abstract contain every query term. It is bounded by `BIORXIV_MAX_PAGES` (20 pages / 2000
-  raw items); a query with very common terms may exhaust the page cap before `max_results`
-  matches are found. Not ranked by relevance.
+  `search_biorxiv` filters title and abstract by OR alternatives of required terms
+  and quoted phrases. When the reported archive size exceeds the page budget,
+  the adapter spends the remaining requests on the newest pages. Without a total it
+  scans forward. An exhausted budget yields a partial outcome.
 
 ## Bounded live workflow identity
 
